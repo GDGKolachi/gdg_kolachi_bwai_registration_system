@@ -56,6 +56,19 @@ export default function HackathonCheckinView() {
     return map;
   }, [teams]);
 
+  const isCheckedIn = (r) => Boolean(r.checked_in ?? r.checkedIn);
+  // A captain-submitted roster is sealed: its members are on a team before the
+  // event starts and stay on it, so their check-in cannot hinge on being team-less.
+  const isSealed = (team) => team?.origin === 'self_registered';
+  // Still to arrive, or arrived at another desk without getting a team.
+  const needsCheckin = (r) => !isCheckedIn(r) || !teamByRegistration.has(r.id);
+  // Undoing a sealed-team member only reverses the check-in, so there is nothing
+  // to undo until they are checked in.
+  const canUndo = (r) => {
+    const team = teamByRegistration.get(r.id);
+    return Boolean(team) && (!isSealed(team) || isCheckedIn(r));
+  };
+
   const loadAttendees = useCallback(async (eventId) => {
     if (!eventId) { setAllAttendees([]); return; }
     setLoading(true);
@@ -76,9 +89,9 @@ export default function HackathonCheckinView() {
 
   // ── Single check-in ──────────────────────────────────────────────────────
   const handleHackathonCheckin = async (registration, source) => {
+    const alreadyOnTeam = teamByRegistration.has(registration.id);
     try {
-      const isCheckedIn = registration.checked_in ?? registration.checkedIn;
-      if (!isCheckedIn) await toggleMutation.mutateAsync(registration.id);
+      if (!isCheckedIn(registration)) await toggleMutation.mutateAsync(registration.id);
       const result = await hackathonCheckin.mutateAsync(source ? { registrationId: registration.id, source } : registration.id);
       setAllAttendees((prev) =>
         prev.map((r) =>
@@ -90,47 +103,46 @@ export default function HackathonCheckinView() {
         registrationId: registration.id,
         team: result.team,
         isNewTeam: result.isNewTeam,
+        alreadyOnTeam,
         roleBucket: result.roleBucket,
         credits: result.credits?.status ?? null,
         viaScan: source === 'qr',
       });
-      toast.success(`Assigned to Team ${result.team?.team_number ?? '—'}`);
+      toast.success(`${alreadyOnTeam ? 'Checked in · ' : 'Assigned to '}Team ${result.team?.team_number ?? '—'}`);
       refetchTeams();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Assignment failed');
+      toast.error(err.response?.data?.message || (alreadyOnTeam ? 'Check-in failed' : 'Assignment failed'));
     }
   };
 
   // ── Bulk check-in ────────────────────────────────────────────────────────
   const handleBulkCheckin = async () => {
-    const toProcess = pageRows.filter(
-      (r) => selectedIds.has(r.id) && !teamByRegistration.has(r.id),
-    );
+    const toProcess = pageRows.filter((r) => selectedIds.has(r.id) && needsCheckin(r));
     if (toProcess.length === 0) {
-      toast.error('No unassigned members selected');
+      toast.error('Everyone selected is already checked in');
       return;
     }
     setBulkPending(true);
     let successCount = 0;
     let lastResult = null;
     for (const registration of toProcess) {
+      const alreadyOnTeam = teamByRegistration.has(registration.id);
       try {
-        const isCheckedIn = registration.checked_in ?? registration.checkedIn;
-        if (!isCheckedIn) await toggleMutation.mutateAsync(registration.id);
+        if (!isCheckedIn(registration)) await toggleMutation.mutateAsync(registration.id);
         const result = await hackathonCheckin.mutateAsync(registration.id);
         setAllAttendees((prev) =>
           prev.map((r) =>
             r.id === registration.id ? { ...r, checked_in: true, checkedIn: true, status: 'attended' } : r,
           ),
         );
-        lastResult = { attendee: registration.attendee, team: result.team, isNewTeam: result.isNewTeam, roleBucket: result.roleBucket };
+        lastResult = { attendee: registration.attendee, team: result.team, isNewTeam: result.isNewTeam, alreadyOnTeam, roleBucket: result.roleBucket };
         successCount++;
       } catch (err) {
-        toast.error(`${registration.attendee?.name}: ${err.response?.data?.message || 'Assignment failed'}`);
+        toast.error(`${registration.attendee?.name}: ${err.response?.data?.message || 'Check-in failed'}`);
       }
     }
     if (successCount > 0) {
-      toast.success(`${successCount} member${successCount > 1 ? 's' : ''} checked in & assigned`);
+      toast.success(`${successCount} member${successCount > 1 ? 's' : ''} checked in`);
       if (lastResult) setLastAssignment(lastResult);
       refetchTeams();
     }
@@ -139,10 +151,8 @@ export default function HackathonCheckinView() {
   };
 
   const handleBulkUnassign = async () => {
-    const toProcess = pageRows.filter(
-      (r) => selectedIds.has(r.id) && teamByRegistration.has(r.id),
-    );
-    if (toProcess.length === 0) { toast.error('No assigned members selected'); return; }
+    const toProcess = pageRows.filter((r) => selectedIds.has(r.id) && canUndo(r));
+    if (toProcess.length === 0) { toast.error('Nothing to undo for the selected members'); return; }
     setBulkPending(true);
     let successCount = 0;
     for (const registration of toProcess) {
@@ -160,7 +170,7 @@ export default function HackathonCheckinView() {
       }
     }
     if (successCount > 0) {
-      toast.success(`${successCount} member${successCount > 1 ? 's' : ''} unassigned`);
+      toast.success(`${successCount} member${successCount > 1 ? 's' : ''} undone`);
       refetchTeams();
     }
     setSelectedIds(new Set());
@@ -168,7 +178,11 @@ export default function HackathonCheckinView() {
   };
 
   const handleUnassign = async (registration) => {
-    if (!confirm(`Unassign ${registration.attendee?.name} from their team and undo check-in?`)) return;
+    const sealed = isSealed(teamByRegistration.get(registration.id));
+    const question = sealed
+      ? `Undo check-in for ${registration.attendee?.name}? They stay on their team.`
+      : `Unassign ${registration.attendee?.name} from their team and undo check-in?`;
+    if (!confirm(question)) return;
     try {
       await hackathonUnassign.mutateAsync(registration.id);
       setAllAttendees((prev) =>
@@ -178,7 +192,7 @@ export default function HackathonCheckinView() {
       );
       if (lastAssignment?.attendee?.email === registration.attendee?.email) setLastAssignment(null);
       setSelectedIds((prev) => { const next = new Set(prev); next.delete(registration.id); return next; });
-      toast.success('Unassigned');
+      toast.success(sealed ? 'Check-in undone' : 'Unassigned');
       refetchTeams();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Unassign failed');
@@ -280,10 +294,13 @@ export default function HackathonCheckinView() {
     }
   };
 
-  const selectedUnassignedOnPage = pageRows.filter((r) => selectedIds.has(r.id) && !teamByRegistration.has(r.id)).length;
-  const selectedAssignedOnPage   = pageRows.filter((r) => selectedIds.has(r.id) &&  teamByRegistration.has(r.id)).length;
+  const selectedOnPage = pageRows.filter((r) => selectedIds.has(r.id));
+  const selectedToCheckinOnPage = selectedOnPage.filter(needsCheckin).length;
+  const selectedUndoableOnPage = selectedOnPage.filter(canUndo).length;
+  // "+ assign" only when the engine will actually place someone on a team.
+  const bulkWillAssign = selectedOnPage.some((r) => needsCheckin(r) && !teamByRegistration.has(r.id));
 
-  const checkedInCount = eligibleAttendees.filter((r) => r.checked_in ?? r.checkedIn).length;
+  const checkedInCount = eligibleAttendees.filter(isCheckedIn).length;
   const totalCount = eligibleAttendees.length;
   const teamsFormed = teams?.length ?? 0;
 
@@ -367,7 +384,9 @@ export default function HackathonCheckinView() {
 
       {lastAssignment && (
         <div className="ui-card mb-6 border-emerald-200/80 bg-emerald-50/30 p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-emerald-900">Just assigned</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-emerald-900">
+            {lastAssignment.alreadyOnTeam ? 'Just checked in' : 'Just assigned'}
+          </div>
           <div className="mt-1 text-lg font-bold text-slate-900">
             {lastAssignment.attendee?.name} → Team {lastAssignment.team?.team_number}{lastAssignment.isNewTeam && ' (new team)'}
           </div>
@@ -396,31 +415,28 @@ export default function HackathonCheckinView() {
       {selectedEvent && !loading && pageRows.length > 0 && (
         <>
           {/* ── Bulk action bar ── */}
-          {(selectedUnassignedOnPage > 0 || selectedAssignedOnPage > 0) && (
+          {selectedOnPage.length > 0 && (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200/80">
               <span className="text-sm font-semibold text-slate-700">
-                {[
-                  selectedUnassignedOnPage > 0 && `${selectedUnassignedOnPage} unassigned`,
-                  selectedAssignedOnPage   > 0 && `${selectedAssignedOnPage} assigned`,
-                ].filter(Boolean).join(', ')} selected
+                {selectedOnPage.length} selected
               </span>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="ui-btn-secondary !py-1.5 text-xs"
                   onClick={() => setSelectedIds(new Set())}>
                   Clear
                 </button>
-                {selectedUnassignedOnPage > 0 && (
+                {selectedToCheckinOnPage > 0 && (
                   <button type="button" disabled={bulkPending}
                     className="rounded-xl bg-gdg-green px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-600 disabled:opacity-60"
                     onClick={handleBulkCheckin}>
-                    {bulkPending ? 'Processing…' : `Check in + assign (${selectedUnassignedOnPage})`}
+                    {bulkPending ? 'Processing…' : `${bulkWillAssign ? 'Check in + assign' : 'Check in'} (${selectedToCheckinOnPage})`}
                   </button>
                 )}
-                {selectedAssignedOnPage > 0 && (
+                {selectedUndoableOnPage > 0 && (
                   <button type="button" disabled={bulkPending}
                     className="rounded-xl bg-rose-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
                     onClick={handleBulkUnassign}>
-                    {bulkPending ? 'Processing…' : `Unassign (${selectedAssignedOnPage})`}
+                    {bulkPending ? 'Processing…' : `Unassign / undo (${selectedUndoableOnPage})`}
                   </button>
                 )}
               </div>
@@ -453,7 +469,7 @@ export default function HackathonCheckinView() {
               </thead>
               <tbody>
                 {pageRows.map((r) => {
-                  const isCheckedIn = r.checked_in ?? r.checkedIn;
+                  const checkedIn = isCheckedIn(r);
                   const assignedTeam = teamByRegistration.get(r.id);
                   const status = r.status || 'shortlisted';
                   const isSelected = selectedIds.has(r.id);
@@ -480,8 +496,8 @@ export default function HackathonCheckinView() {
                         </span>
                       </td>
                       <td>
-                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${isCheckedIn ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/70' : 'bg-amber-50 text-amber-900 ring-1 ring-amber-200/70'}`}>
-                          {isCheckedIn ? 'Checked in' : 'Not checked in'}
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${checkedIn ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/70' : 'bg-amber-50 text-amber-900 ring-1 ring-amber-200/70'}`}>
+                          {checkedIn ? 'Checked in' : 'Not checked in'}
                         </span>
                       </td>
                       <td>
@@ -494,19 +510,22 @@ export default function HackathonCheckinView() {
                         )}
                       </td>
                       <td>
-                        {assignedTeam ? (
-                          <button type="button" disabled={hackathonUnassign.isPending}
-                            className="rounded-xl bg-rose-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
-                            onClick={() => handleUnassign(r)}>
-                            Unassign
-                          </button>
-                        ) : (
-                          <button type="button" disabled={hackathonCheckin.isPending || bulkPending}
-                            className="rounded-xl bg-gdg-green px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-600 disabled:opacity-60"
-                            onClick={() => handleHackathonCheckin(r)}>
-                            Check in + assign
-                          </button>
-                        )}
+                        <div className="flex flex-wrap gap-2">
+                          {needsCheckin(r) && (
+                            <button type="button" disabled={hackathonCheckin.isPending || toggleMutation.isPending || bulkPending}
+                              className="whitespace-nowrap rounded-xl bg-gdg-green px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-green-600 disabled:opacity-60"
+                              onClick={() => handleHackathonCheckin(r)}>
+                              {assignedTeam ? 'Check in' : 'Check in + assign'}
+                            </button>
+                          )}
+                          {canUndo(r) && (
+                            <button type="button" disabled={hackathonUnassign.isPending || bulkPending}
+                              className="whitespace-nowrap rounded-xl bg-rose-600 px-4 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
+                              onClick={() => handleUnassign(r)}>
+                              {isSealed(assignedTeam) ? 'Undo check-in' : 'Unassign'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
