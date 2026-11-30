@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAdminEvents } from '../../event-management/admin-event-repository';
@@ -6,6 +6,12 @@ import { checkinApi } from '../checkin-api';
 import { useToggleCheckin } from '../checkin-repository';
 import { useSendCredits } from '../../credits/credits-repository';
 import { scanStatusInfo, errorMessage } from '../../credits/credits-service';
+import { useTeams } from '../../teams/teams-repository';
+
+// A hackathon takes applications, so most of its registrations were never
+// offered a seat. Only these statuses can turn up on the day — the same set
+// the hackathon check-in screen lists.
+const HACKATHON_ELIGIBLE_STATUSES = new Set(['shortlisted', 'confirmed', 'attended']);
 
 export default function CheckinView() {
   const { data: events } = useAdminEvents();
@@ -21,6 +27,18 @@ export default function CheckinView() {
   const eventList = Array.isArray(events) ? events : events?.data || [];
   const currentEvent = eventList.find((e) => e.id === selectedEvent);
   const isHackathon = currentEvent?.event_type?.slug === 'hackathon';
+
+  // Teams are only fetched for a hackathon, to show each attendee's team.
+  const { data: teams } = useTeams(isHackathon ? selectedEvent : '');
+  const teamByRegistration = useMemo(() => {
+    const map = new Map();
+    for (const t of teams || []) {
+      for (const m of t.members || []) {
+        if (m.registration_id) map.set(m.registration_id, t);
+      }
+    }
+    return map;
+  }, [teams]);
 
   const loadAttendees = useCallback(async (eventId) => {
     if (!eventId) {
@@ -68,17 +86,21 @@ export default function CheckinView() {
     }
   };
 
+  const attendees = isHackathon
+    ? allAttendees.filter((r) => HACKATHON_ELIGIBLE_STATUSES.has(r.status))
+    : allAttendees;
+
   const query = searchQuery.trim().toLowerCase();
   const results = query
-    ? allAttendees.filter((r) => {
+    ? attendees.filter((r) => {
         const name = (r.attendee?.name || '').toLowerCase();
         const email = (r.attendee?.email || '').toLowerCase();
         return name.includes(query) || email.includes(query);
       })
-    : allAttendees;
+    : attendees;
 
-  const totalCount = allAttendees.length;
-  const checkedInCount = allAttendees.filter((r) => r.checked_in ?? r.checkedIn).length;
+  const totalCount = attendees.length;
+  const checkedInCount = attendees.filter((r) => r.checked_in ?? r.checkedIn).length;
 
   const inputCls = 'ui-input';
 
@@ -109,7 +131,7 @@ export default function CheckinView() {
             ))}
           </select>
         </div>
-        {selectedEvent && !isHackathon && (
+        {selectedEvent && (
           <div className="min-w-[12rem] flex-1">
             <label className="ui-label" htmlFor="checkin-q">Filter</label>
             <input id="checkin-q" className={inputCls} placeholder="Filter by name or email…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
@@ -120,15 +142,18 @@ export default function CheckinView() {
       {selectedEvent && isHackathon && (
         <div className="ui-card-quiet mb-6 border-amber-200/80 bg-amber-50/40 px-5 py-4">
           <div className="text-sm font-semibold text-amber-900">
-            Hackathon events use a dedicated check-in screen with automatic team formation.
+            Checking in here marks the attendee present and leaves teams as they are.
           </div>
-          <Link to={`/admin/hackathon-checkin/${selectedEvent}`} className="ui-btn-primary mt-3 inline-block no-underline">
+          <p className="mt-1 text-sm text-amber-900/80">
+            Anyone without a team stays without one. To check in and auto-assign a team in one step, use the hackathon screen.
+          </p>
+          <Link to={`/admin/hackathon-checkin/${selectedEvent}`} className="ui-btn-secondary mt-3 inline-block no-underline">
             Go to Hackathon Check-in →
           </Link>
         </div>
       )}
 
-      {selectedEvent && !isHackathon && !loading && (
+      {selectedEvent && !loading && (
         <div className="mb-4 text-sm font-medium text-slate-600">
           Checked in: <span className="tabular-nums text-slate-900">{checkedInCount}</span> /{' '}
           <span className="tabular-nums">{totalCount}</span>
@@ -145,7 +170,7 @@ export default function CheckinView() {
         </div>
       )}
 
-      {selectedEvent && !isHackathon && !loading && results.length > 0 && (
+      {selectedEvent && !loading && results.length > 0 && (
         <div className="ui-table-wrap">
           <table className="ui-table min-w-[44rem]">
             <thead>
@@ -153,6 +178,7 @@ export default function CheckinView() {
                 <th>Name</th>
                 <th>Email</th>
                 <th>Organization</th>
+                {isHackathon && <th>Team</th>}
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -160,6 +186,7 @@ export default function CheckinView() {
             <tbody>
               {results.map((r) => {
                 const isCheckedIn = r.checked_in ?? r.checkedIn;
+                const team = teamByRegistration.get(r.id);
                 return (
                   <tr key={r.id}>
                     <td className="font-semibold text-slate-900">{r.attendee?.name}</td>
@@ -167,6 +194,17 @@ export default function CheckinView() {
                     <td className="max-w-[12rem] truncate" title={r.attendee?.university_org}>
                       {r.attendee?.university_org ?? r.attendee?.universityOrg}
                     </td>
+                    {isHackathon && (
+                      <td>
+                        {team ? (
+                          <span className="inline-flex whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-900 ring-1 ring-sky-200/70">
+                            Team #{team.team_number}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                    )}
                     <td>
                       <span
                         className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -209,9 +247,13 @@ export default function CheckinView() {
         </div>
       )}
 
-      {selectedEvent && !isHackathon && !loading && results.length === 0 && (
+      {selectedEvent && !loading && results.length === 0 && (
         <div className="ui-card-quiet py-16 text-center text-sm font-medium text-slate-500">
-          {query ? 'No attendees match your filter' : 'No attendees registered for this event'}
+          {query
+            ? 'No attendees match your filter'
+            : isHackathon
+              ? 'No shortlisted attendees for this hackathon yet'
+              : 'No attendees registered for this event'}
         </div>
       )}
 
