@@ -20,6 +20,7 @@ import ExceptionQueue from './features/admin/exception-review/views/exception-qu
 import CheckinView from './features/admin/checkin/views/checkin-view';
 import HackathonCheckinView from './features/admin/hackathon-checkin/views/hackathon-checkin-view';
 import TeamsManagement from './features/admin/teams/views/teams-management';
+import AssessmentResponses from './features/admin/assessments/views/assessment-responses';
 import QrScanView from './features/admin/qr-scan/views/qr-scan-view';
 import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
 import UsersManagement from './features/admin/users/views/users-management';
@@ -94,6 +95,7 @@ function App() {
         <Route path="hackathon-checkin" element={<AuthGate allow={CHECKIN_ROLES}><HackathonCheckinView /></AuthGate>} />
         <Route path="hackathon-checkin/:eventId" element={<AuthGate allow={CHECKIN_ROLES}><HackathonCheckinView /></AuthGate>} />
         <Route path="teams/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><TeamsManagement /></AuthGate>} />
+        <Route path="assessments/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><AssessmentResponses /></AuthGate>} />
         <Route path="qr-scan" element={<AuthGate allow={CHECKIN_ROLES}><QrScanView /></AuthGate>} />
         <Route path="credits" element={<AuthGate allow={CHECKIN_ROLES}><CreditsDashboard /></AuthGate>} />
         <Route path="email-templates" element={<AuthGate allow={MANAGEMENT_ROLES}><EmailTemplatesView /></AuthGate>} />

@@ -1,4 +1,4 @@
-import { IsString, IsEmail, IsOptional, IsUUID, IsIn, IsArray, Matches } from 'class-validator';
+import { IsString, IsEmail, IsOptional, IsUUID, IsIn, IsArray, IsObject, Matches } from 'class-validator';
 
 export class CreateRegistrationDto {
   @IsString()
@@ -100,4 +100,11 @@ export class CreateRegistrationDto {
   @IsOptional()
   @IsString()
   best_project?: string;
+
+  // Opt-in hiring assessment, only when the event has one enabled:
+  // { answers: { [questionId]: string }, consent: true }. Validated and
+  // scored in the service against the event's own questions.
+  @IsOptional()
+  @IsObject()
+  assessment?: { answers?: Record<string, string>; consent?: boolean };
 }

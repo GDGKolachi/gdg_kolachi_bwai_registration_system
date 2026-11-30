@@ -42,5 +42,12 @@ export function prepareRegistrationPayload(formData) {
   if (formData.aiExperience) payload.ai_experience = formData.aiExperience;
   if (formData.portfolioUrl?.trim()) payload.portfolio_url = formData.portfolioUrl.trim();
   if (formData.bestProject?.trim()) payload.best_project = formData.bestProject.trim();
+  // Hiring assessment is only sent when the attendee ticked the option.
+  if (formData.assessment?.optIn) {
+    payload.assessment = {
+      answers: formData.assessment.answers,
+      consent: formData.assessment.consent === true,
+    };
+  }
   return payload;
 }

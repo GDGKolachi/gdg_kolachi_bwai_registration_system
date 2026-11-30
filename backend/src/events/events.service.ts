@@ -7,6 +7,7 @@ import { TeamFormationConfig } from '../entities/team-formation-config.entity';
 import { normalizeCreditsFields } from '../credits/credits.util';
 import { normalizeMeetingFields } from '../online/online.util';
 import { normalizeEmailTheme } from '../email/templates/themes';
+import { normalizeFormFields } from '../assessments/assessment.util';
 
 @Injectable()
 export class EventsService {
@@ -65,6 +66,7 @@ export class EventsService {
     normalizeCreditsFields(data);
     normalizeMeetingFields(data);
     normalizeEmailTheme(data);
+    normalizeFormFields(data);
     const event = this.eventRepo.create(data);
     return this.eventRepo.save(event);
   }
@@ -83,6 +85,7 @@ export class EventsService {
     normalizeCreditsFields(data);
     normalizeMeetingFields(data);
     normalizeEmailTheme(data);
+    normalizeFormFields(data);
     await this.eventRepo.update(id, data);
     return this.findOne(id);
   }

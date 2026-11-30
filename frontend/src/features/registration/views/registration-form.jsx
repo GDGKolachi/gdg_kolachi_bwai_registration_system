@@ -5,7 +5,7 @@ import { useEventById } from '../../events/event-repository';
 import { isRegistrationOpen } from '../../events/event-service';
 import { useRegister } from '../registration-repository';
 import api from '../../../axios-instance';
-import { validateRegistrationForm, hasErrors } from '../registration-service';
+import { validateRegistrationForm, validateAssessment, hasErrors } from '../registration-service';
 import { REGISTRATION_MODE } from '../registration-constants';
 import AttendeeFormFields from '../components/attendee-form-fields';
 import MotivationField from '../components/motivation-field';
@@ -13,6 +13,9 @@ import DomainSelect from '../components/domain-select';
 import ExperienceFields from '../components/experience-fields';
 import { TrackSelect, SlotSelect } from '../components/track-slot-select';
 import TeamRegistrationForm from './team-registration-form';
+import AssessmentFields from '../components/assessment-fields';
+import ThemeBanner from '../../../shared/components/ThemeBanner';
+import { useEventTheme } from '../../../shared/hooks/useEventTheme';
 
 export default function RegistrationForm() {
   const params = useParams();
@@ -43,11 +46,13 @@ export default function RegistrationForm() {
     portfolioUrl: '',
     bestProject: '',
   });
+  const [assessment, setAssessment] = useState({ optIn: false, answers: {}, consent: false });
   const [errors, setErrors] = useState({});
   const [alreadyRegistered, setAlreadyRegistered] = useState(false);
   const [mode, setMode] = useState(null);
 
   const eventTypeSlug = event?.eventTypeSlug || event?.event_type?.slug;
+  useEventTheme(event?.formTheme);
 
   const handleEmailBlur = async () => {
     if (!formData.email || !formData.email.includes('@')) return;
@@ -63,12 +68,22 @@ export default function RegistrationForm() {
 
   const handleSubmit = async e => {
     e.preventDefault();
-    const validationErrors = validateRegistrationForm(formData, eventTypeSlug, event);
+    const validationErrors = {
+      ...validateRegistrationForm(formData, eventTypeSlug, event),
+      ...validateAssessment(event?.assessment, assessment),
+    };
     setErrors(validationErrors);
-    if (hasErrors(validationErrors)) return;
+    if (hasErrors(validationErrors)) {
+      toast.error('Please fix the highlighted fields.');
+      return;
+    }
 
     try {
-      await registerMutation.mutateAsync({ ...formData, eventId });
+      await registerMutation.mutateAsync({
+        ...formData,
+        eventId,
+        assessment: event?.assessment ? assessment : null,
+      });
       toast.success('Registration submitted!');
       navigate('/registration/confirmation', {
         state: { eventTitle: event?.title, email: formData.email },
@@ -123,6 +138,7 @@ export default function RegistrationForm() {
       <Link to={`/events/${eventId}`} className="ui-link-back">
         ← Back to {event.title}
       </Link>
+      <ThemeBanner themeId={event.formTheme} />
 
       <div className="ui-card p-6 sm:p-8">
         <div className="mb-8 border-b border-slate-100 pb-6">
@@ -230,6 +246,13 @@ export default function RegistrationForm() {
               onChange={val => setFormData(prev => ({ ...prev, motivation: val }))}
               error={errors.motivation}
               eventTypeSlug={eventTypeSlug}
+              labelOverride={event.motivationLabel}
+            />
+            <AssessmentFields
+              assessment={event.assessment}
+              value={assessment}
+              onChange={setAssessment}
+              errors={errors}
             />
             <button
               type="submit"

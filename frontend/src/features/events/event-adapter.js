@@ -27,6 +27,18 @@ export function adaptEvent(raw) {
           allowSelfRegisteredTeams: raw.team_config.allow_self_registered_teams,
         }
       : null,
+    motivationLabel: raw.motivation_label ?? null,
+    formTheme: raw.form_theme ?? null,
+    // Public shape: options are plain labels, no scoring points.
+    assessment: raw.assessment?.questions?.length
+      ? {
+          title: raw.assessment.title,
+          intro: raw.assessment.intro,
+          partnerName: raw.assessment.partner_name,
+          consentText: raw.assessment.consent_text,
+          questions: raw.assessment.questions,
+        }
+      : null,
     createdAt: raw.created_at ?? raw.createdAt,
     // Backwards-compat shims for any callers expecting workshop-shaped data
     workshopId: raw.id,

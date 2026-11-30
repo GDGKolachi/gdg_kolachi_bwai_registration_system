@@ -3,6 +3,7 @@ import { Registration } from './registration.entity';
 import { EventType } from './event-type.entity';
 import { Team } from './team.entity';
 import { TeamFormationConfig } from './team-formation-config.entity';
+import type { AssessmentConfig } from '../assessments/assessment.util';
 
 @Entity('events')
 export class Event {
@@ -100,6 +101,21 @@ export class Event {
   /** Email theme for this event's emails; null uses the global setting. */
   @Column({ type: 'varchar', length: 64, nullable: true })
   email_theme: string | null;
+
+  /** Replaces the default "Why do you want to attend…" label on the public form. null = the event type's default. */
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  motivation_label: string | null;
+
+  /** Theme of the public event and registration pages; null = the default light look. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  form_theme: string | null;
+
+  /**
+   * Optional hiring assessment shown on the registration form. Holds the
+   * scoring points, so the public endpoints only return publicAssessment().
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  assessment: AssessmentConfig | null;
 
   @CreateDateColumn()
   created_at: Date;

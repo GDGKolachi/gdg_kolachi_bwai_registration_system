@@ -2,13 +2,16 @@ import { motivationLabelFor, motivationPlaceholderFor } from '../registration-co
 
 const MAX_CHARS = 2000;
 
-export default function MotivationField({ value, onChange, error, eventTypeSlug }) {
+export default function MotivationField({ value, onChange, error, eventTypeSlug, labelOverride }) {
   const charCount = (value || '').length;
   const isNearLimit = charCount > MAX_CHARS * 0.9;
   const isOverLimit = charCount > MAX_CHARS;
 
-  const label = motivationLabelFor(eventTypeSlug);
-  if (label === null) return null;
+  const defaultLabel = motivationLabelFor(eventTypeSlug);
+  if (defaultLabel === null) return null;
+  // Events can set their own wording (events.motivation_label); the field stays required.
+  const custom = labelOverride?.trim();
+  const label = custom ? (custom.endsWith('*') ? custom : `${custom} *`) : defaultLabel;
 
   return (
     <div className="mb-6">

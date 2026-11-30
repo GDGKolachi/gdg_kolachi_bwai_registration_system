@@ -122,6 +122,20 @@ export function validateRegistrationForm(data, eventTypeSlug, event) {
   return errors;
 }
 
+// Hiring assessment: nothing to check unless the attendee opted in; then every
+// question and the consent box are required. Error keys are `assessment.<id>`.
+export function validateAssessment(assessment, value) {
+  const errors = {};
+  if (!assessment || !value?.optIn) return errors;
+  for (const q of assessment.questions) {
+    const answer = (value.answers?.[q.id] || '').trim();
+    if (!answer) errors[`assessment.${q.id}`] = q.type === 'choice' ? 'Please choose an option' : 'Please answer this question';
+    else if (q.type === 'text' && answer.length > 600) errors[`assessment.${q.id}`] = 'Please keep your answer under 600 characters';
+  }
+  if (!value.consent) errors['assessment.consent'] = 'Please agree to share your answers, or untick the hiring option above';
+  return errors;
+}
+
 export function hasErrors(errors) {
   return Object.keys(errors).length > 0;
 }

@@ -1,6 +1,7 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { EventsService } from './events.service';
+import { publicAssessment } from '../assessments/assessment.util';
 
 // The claim link is universal (anyone holding it can claim), so the public
 // event endpoints must not hand it out; admins read it from /admin/events.
@@ -18,6 +19,8 @@ const PRIVATE_FIELDS = [
 function withoutCreditsSecrets<T extends Record<string, any>>(event: T) {
   const rest: Record<string, any> = { ...event };
   for (const field of PRIVATE_FIELDS) delete rest[field];
+  // The stored definition carries scoring points; the form only needs the questions.
+  rest.assessment = publicAssessment(event.assessment);
   return rest;
 }
 

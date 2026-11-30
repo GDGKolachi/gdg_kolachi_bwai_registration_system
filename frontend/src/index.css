@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500..700&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -126,4 +126,121 @@
   .admin-page-head p {
     @apply mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600;
   }
+}
+
+/*
+ * DevFest 2026 page theme (events.form_theme = 'devfest-2026').
+ * useEventTheme() puts .theme-devfest-2026 on <body> while a themed event's
+ * page is open. Colours match the DevFest 2026 email theme in
+ * backend/src/email/templates/themes.ts. These rules are deliberately outside
+ * any @layer so they win over the Tailwind utilities used in the markup.
+ */
+body.theme-devfest-2026 {
+  --df-night: #010409;
+  --df-ink: #0c0d0d;
+  --df-surface: #111315;
+  --df-border: #1f2328;
+  --df-field-border: #3d444d;
+  --df-muted: #9aa0a6;
+  --df-yellow: #fdb402;
+  --df-shade: #cf8e00;
+  background-color: var(--df-night);
+  color: #fff;
+  color-scheme: dark;
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+}
+.theme-devfest-2026 .public-shell {
+  background: var(--df-night);
+}
+.theme-devfest-2026 .public-shell > header,
+.theme-devfest-2026 .public-shell > footer {
+  background: var(--df-ink);
+  border-color: var(--df-border);
+  box-shadow: none;
+}
+.theme-devfest-2026 .ui-card,
+.theme-devfest-2026 .ui-card-quiet {
+  background: var(--df-ink);
+  border-color: var(--df-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.theme-devfest-2026 .ui-card h1,
+.theme-devfest-2026 .ui-card h2 {
+  font-family: 'Pixelify Sans', 'Courier New', monospace;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.theme-devfest-2026 :is(.text-slate-900, .text-slate-800, .text-slate-700, .ui-label-sentence) {
+  color: #fff;
+}
+.theme-devfest-2026 :is(.text-slate-600, .text-slate-500, .text-slate-400, .ui-label, .ui-link-back) {
+  color: var(--df-muted);
+}
+.theme-devfest-2026 :is(.border-slate-100, .border-slate-200) {
+  border-color: var(--df-border);
+}
+.theme-devfest-2026 :is(.bg-white, .bg-slate-50, .bg-slate-100) {
+  background-color: var(--df-surface);
+}
+.theme-devfest-2026 .ui-input {
+  background: var(--df-surface);
+  border-color: var(--df-field-border);
+  border-radius: 0;
+  color: #fff;
+  box-shadow: none;
+}
+.theme-devfest-2026 .ui-input::placeholder {
+  color: var(--df-muted);
+}
+.theme-devfest-2026 .ui-input:focus {
+  border-color: var(--df-yellow);
+  box-shadow: 0 0 0 3px rgb(253 180 2 / 0.3);
+}
+.theme-devfest-2026 .ui-btn-primary {
+  background: var(--df-yellow);
+  color: var(--df-ink);
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 0 var(--df-shade);
+}
+.theme-devfest-2026 .ui-btn-primary:hover {
+  background: #ffc226;
+}
+.theme-devfest-2026 .ui-btn-secondary {
+  background: var(--df-ink);
+  border-color: var(--df-field-border);
+  color: #fff;
+  border-radius: 0;
+}
+.theme-devfest-2026 :is(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--df-yellow);
+}
+.theme-devfest-2026 :is(a.text-gdg-blue, .text-gdg-blue, .hover\:text-gdg-blue:hover) {
+  color: var(--df-yellow);
+}
+.theme-devfest-2026 .assessment-card {
+  border-color: var(--df-yellow);
+  border-radius: 0;
+}
+.theme-devfest-2026 .assessment-card > div {
+  border-color: var(--df-border);
+}
+.theme-devfest-2026 .assessment-toggle,
+.theme-devfest-2026 .assessment-option.is-checked {
+  background: #1c1607;
+}
+.theme-devfest-2026 .assessment-option,
+.theme-devfest-2026 .assessment-consent {
+  border-radius: 0;
+  background: var(--df-surface);
+  border-color: var(--df-border);
+  color: #fff;
+}
+.theme-devfest-2026 .assessment-option.is-checked {
+  border-color: var(--df-yellow);
+}
+.theme-devfest-2026 .assessment-kicker {
+  color: var(--df-yellow);
 }
