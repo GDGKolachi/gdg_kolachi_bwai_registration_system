@@ -4,6 +4,8 @@ import { isRegistrationOpen, isEventFull, getStatusLabel } from '../event-servic
 import MarkdownText from '../components/markdown-text';
 import MapEmbed from '../components/map-embed';
 import SpeakersList from '../components/speakers-list';
+import ThemeBanner from '../../../shared/components/ThemeBanner';
+import { useEventTheme } from '../../../shared/hooks/useEventTheme';
 
 const badgeColors = {
   open: 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/70',
@@ -16,6 +18,7 @@ const badgeColors = {
 export default function EventDetail() {
   const { id } = useParams();
   const { data: event, isLoading, error } = useEventById(id);
+  useEventTheme(event?.formTheme);
 
   if (isLoading) {
     return (
@@ -49,6 +52,7 @@ export default function EventDetail() {
       <Link to="/" className="ui-link-back">
         ← Back to events
       </Link>
+      <ThemeBanner themeId={event.formTheme} />
       <div className="ui-card overflow-hidden p-6 sm:p-8">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">

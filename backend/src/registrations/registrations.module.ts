@@ -7,6 +7,7 @@ import { RoleCategory } from '../entities/role-category.entity';
 import { Team } from '../entities/team.entity';
 import { TeamMember } from '../entities/team-member.entity';
 import { TeamFormationConfig } from '../entities/team-formation-config.entity';
+import { AssessmentResponse } from '../entities/assessment-response.entity';
 import { RegistrationsService } from './registrations.service';
 import { RegistrationsController } from './registrations.controller';
 
@@ -20,6 +21,7 @@ import { RegistrationsController } from './registrations.controller';
       Team,
       TeamMember,
       TeamFormationConfig,
+      AssessmentResponse,
     ]),
   ],
   controllers: [RegistrationsController],

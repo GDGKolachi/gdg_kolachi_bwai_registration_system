@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsInt, Max, IsOptional, IsArray, IsBoolean, IsUUID, IsUrl, ValidateIf, ValidateNested, Min } from 'class-validator';
+import { IsString, IsNumber, IsInt, Max, IsOptional, IsArray, IsBoolean, IsUUID, IsUrl, IsObject, MaxLength, ValidateIf, ValidateNested, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class SpeakerDto {
@@ -119,4 +119,19 @@ export class CreateEventDto {
   @Min(5)
   @Max(240)
   meeting_reminder_minutes?: number;
+
+  // Public registration form, per event. null / '' = the default.
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  motivation_label?: string | null;
+
+  @IsOptional()
+  @IsString()
+  form_theme?: string | null;
+
+  // Hiring assessment definition; validated in assessments/assessment.util.
+  @IsOptional()
+  @IsObject()
+  assessment?: any;
 }

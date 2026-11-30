@@ -50,6 +50,12 @@ export class AdminController {
     return this.eventsService.update(id, dto);
   }
 
+  // Hiring assessment answers for an event (events.assessment), best score first.
+  @Get('events/:id/assessment-responses')
+  getAssessmentResponses(@Param('id') id: string) {
+    return this.registrationsService.assessmentResponses(id);
+  }
+
   @Post('events/:id/lock-acknowledgements')
   lockAcknowledgements(@Param('id') id: string) {
     return this.adminService.lockAcknowledgements(id);

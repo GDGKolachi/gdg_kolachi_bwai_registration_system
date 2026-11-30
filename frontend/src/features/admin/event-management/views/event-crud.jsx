@@ -7,6 +7,10 @@ import { useActiveEventTypes } from '../../event-types/event-types-repository';
 import { useCurrentUser } from '../../auth/use-current-user';
 import { useEmailTemplates } from '../../email-templates/email-templates-repository';
 import { DEFAULT_CREDITS_CLAIM_URL, DEFAULT_CREDITS_VIDEO_URL } from './credits-defaults';
+import { Link } from 'react-router-dom';
+import { EMPTY_ASSESSMENT, optionsToText } from './assessment-defaults';
+import AssessmentEditor from '../components/assessment-editor';
+import { FORM_THEMES } from '../../../../shared/hooks/useEventTheme';
 
 const emptyForm = {
   event_type_id: '',
@@ -35,6 +39,9 @@ const emptyForm = {
   meeting_reminder_enabled: true,
   meeting_reminder_minutes: 30,
   email_theme: '',
+  motivation_label: '',
+  form_theme: '',
+  assessment: EMPTY_ASSESSMENT,
 };
 
 const badgeColors = {
@@ -259,6 +266,18 @@ export default function EventCrud() {
       meeting_reminder_sent_at: w.meeting_reminder_sent_at ?? null,
       meeting_reminder_sent_count: w.meeting_reminder_sent_count ?? 0,
       email_theme: w.email_theme ?? '',
+      motivation_label: w.motivation_label ?? '',
+      form_theme: w.form_theme ?? '',
+      assessment: w.assessment
+        ? {
+            ...EMPTY_ASSESSMENT,
+            ...w.assessment,
+            questions: (w.assessment.questions || []).map((q) => ({
+              ...q,
+              optionsText: q.type === 'choice' ? optionsToText(q.options) : '',
+            })),
+          }
+        : EMPTY_ASSESSMENT,
     });
     setErrors({});
     setShowModal(true);
@@ -267,6 +286,12 @@ export default function EventCrud() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const v = validateEventForm(form);
+    if (form.assessment?.enabled) {
+      const qs = form.assessment.questions || [];
+      if (qs.length === 0) v.assessment = 'Add at least one question, or untick the hiring block.';
+      else if (qs.some((q) => !q.label?.trim())) v.assessment = 'Every question needs its text.';
+      else if (qs.some((q) => q.type === 'choice' && (q.options || []).length < 2)) v.assessment = 'Each multiple choice question needs at least two options.';
+    }
     setErrors(v);
     if (Object.keys(v).length > 0) return;
 
@@ -290,6 +315,18 @@ export default function EventCrud() {
         meeting_reminder_enabled: form.is_online && !!form.meeting_reminder_enabled,
         meeting_reminder_minutes: Number(form.meeting_reminder_minutes) || 30,
         email_theme: form.email_theme || null,
+        motivation_label: form.motivation_label?.trim() || null,
+        form_theme: form.form_theme || null,
+        // Drop the editing-only optionsText; an untouched, empty block clears the column.
+        assessment:
+          form.assessment?.enabled || form.assessment?.questions?.length
+            ? {
+                ...form.assessment,
+                questions: form.assessment.questions.map(({ id, type, label, options }) =>
+                  type === 'choice' ? { id, type, label, options } : { id, type, label },
+                ),
+              }
+            : null,
       };
       delete payload.meeting_reminder_sent_at;
       delete payload.meeting_reminder_sent_count;
@@ -371,6 +408,9 @@ export default function EventCrud() {
                 </td>
                 <td>
                   <div className="flex flex-wrap gap-2">
+                    {w.assessment?.enabled && (
+                      <Link to={`/admin/assessments/${w.id}`} className="ui-btn-secondary !px-3 !py-1.5 text-xs no-underline">Hiring</Link>
+                    )}
                     <button type="button" className="ui-btn-secondary !px-3 !py-1.5 text-xs" onClick={() => openEdit(w)}>Edit</button>
                     <button type="button" className="ui-btn-danger !px-3 !py-1.5 text-xs" onClick={() => handleDelete(w.id)}>Delete</button>
                   </div>
@@ -597,6 +637,29 @@ export default function EventCrud() {
                 </select>
                 <div className="mt-1 text-xs text-slate-400">How this event&apos;s emails look. The words are edited under Email Templates.</div>
               </div>
+              <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50/30 p-4">
+                <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Registration form</div>
+                <div className="mb-4">
+                  <label className="ui-label-sentence" htmlFor="w-form-theme">Page theme</label>
+                  <select id="w-form-theme" value={form.form_theme} onChange={(e) => setForm((f) => ({ ...f, form_theme: e.target.value }))} className={inputCls}>
+                    <option value="">Default (light)</option>
+                    {FORM_THEMES.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <div className="mt-1 text-xs text-slate-400">How this event&apos;s public page and registration form look.</div>
+                </div>
+                <div>
+                  <label className="ui-label-sentence" htmlFor="w-motivation-label">Motivation question</label>
+                  <input id="w-motivation-label" type="text" maxLength={200} value={form.motivation_label} onChange={(e) => setForm((f) => ({ ...f, motivation_label: e.target.value }))} placeholder="Why do you want to attend this conference?" className={inputCls} />
+                  <div className="mt-1 text-xs text-slate-400">Leave empty to use the event type&apos;s default wording. Not shown for community lounges.</div>
+                </div>
+              </div>
+              <AssessmentEditor
+                value={form.assessment}
+                onChange={(assessment) => setForm((f) => ({ ...f, assessment }))}
+                error={errors.assessment}
+              />
               <div className="mb-5">
                 <label className="flex items-start gap-2 cursor-pointer">
                   <input id="w-allow-exceptions" type="checkbox" checked={form.allow_exceptions} onChange={(e) => setForm((f) => ({ ...f, allow_exceptions: e.target.checked }))} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-gdg-blue focus:ring-gdg-blue/30" />

@@ -24,6 +24,7 @@ import { RoleCategory } from './entities/role-category.entity';
 import { TeamFormationConfig } from './entities/team-formation-config.entity';
 import { Team } from './entities/team.entity';
 import { TeamMember } from './entities/team-member.entity';
+import { AssessmentResponse } from './entities/assessment-response.entity';
 import { CreditRedemption } from './entities/credit-redemption.entity';
 import { EmailTemplate } from './entities/email-template.entity';
 import { EmailSetting } from './entities/email-setting.entity';
@@ -56,6 +57,7 @@ import { EmailSetting } from './entities/email-setting.entity';
         CreditRedemption,
         EmailTemplate,
         EmailSetting,
+        AssessmentResponse,
       ],
       migrations: [__dirname + '/migrations/*{.ts,.js}'],
       migrationsRun: true,

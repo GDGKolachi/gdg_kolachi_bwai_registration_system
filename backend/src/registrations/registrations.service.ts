@@ -8,6 +8,8 @@ import { RoleCategory } from '../entities/role-category.entity';
 import { Team } from '../entities/team.entity';
 import { TeamMember } from '../entities/team-member.entity';
 import { TeamFormationConfig } from '../entities/team-formation-config.entity';
+import { AssessmentResponse } from '../entities/assessment-response.entity';
+import { scoreAnswers } from '../assessments/assessment.util';
 import { CreateRegistrationDto } from './dto/create-registration.dto';
 import { CreateTeamRegistrationDto } from './dto/create-team-registration.dto';
 import {
@@ -56,6 +58,8 @@ export class RegistrationsService {
     private eventRepo: Repository<Event>,
     @InjectRepository(RoleCategory)
     private roleCategoryRepo: Repository<RoleCategory>,
+    @InjectRepository(AssessmentResponse)
+    private assessmentRepo: Repository<AssessmentResponse>,
   ) {}
 
   async checkEmail(email: string) {
@@ -138,6 +142,19 @@ export class RegistrationsService {
       }
     }
 
+    // Hiring assessment is opt-in: nothing is checked unless the attendee sent
+    // one. Validate and score before anything is written, so a bad answer
+    // never leaves a registration behind without its response.
+    let assessment: ReturnType<typeof scoreAnswers> | null = null;
+    if (dto.assessment && event.assessment?.enabled) {
+      if (dto.assessment.consent !== true) {
+        throw new BadRequestException(
+          'Please agree to share your answers with the hiring partner, or untick the hiring option.',
+        );
+      }
+      assessment = scoreAnswers(event.assessment, dto.assessment.answers);
+    }
+
     let attendee = await this.attendeeRepo.findOne({ where: { email: dto.email } });
     if (attendee) {
       await this.assertNotAlreadyRegisteredForType(this.registrationRepo.manager, attendee.id, event);
@@ -184,6 +201,18 @@ export class RegistrationsService {
       best_project: isHackathon ? (dto.best_project ?? null) : null,
     });
     const saved = await this.registrationRepo.save(registration);
+    if (assessment) {
+      await this.assessmentRepo.save(
+        this.assessmentRepo.create({
+          registration_id: saved.id,
+          event_id: saved.event_id,
+          answers: assessment.answers,
+          score: assessment.score,
+          max_score: assessment.max_score,
+          consent: true,
+        }),
+      );
+    }
     return saved;
   }
 
@@ -555,6 +584,51 @@ export class RegistrationsService {
     });
   }
 
+  /**
+   * Hiring assessment answers for an event, best score first. Each answer is
+   * returned with its question label so the list reads without the definition.
+   */
+  async assessmentResponses(eventId: string) {
+    const event = await this.eventRepo.findOne({ where: { id: eventId } });
+    if (!event) throw new NotFoundException('Event not found');
+    const questions = event.assessment?.questions ?? [];
+    const rows = await this.assessmentRepo
+      .createQueryBuilder('ar')
+      .innerJoinAndSelect('ar.registration', 'r')
+      .innerJoinAndSelect('r.attendee', 'a')
+      .where('ar.event_id = :eventId', { eventId })
+      .andWhere('r.deleted_at IS NULL')
+      .orderBy('ar.score', 'DESC')
+      .addOrderBy('ar.created_at', 'ASC')
+      .getMany();
+    return {
+      event: { id: event.id, title: event.title },
+      assessment: event.assessment
+        ? {
+            enabled: event.assessment.enabled,
+            title: event.assessment.title,
+            partner_name: event.assessment.partner_name,
+          }
+        : null,
+      questions: questions.map((q) => ({ id: q.id, type: q.type, label: q.label })),
+      responses: rows.map((row) => ({
+        id: row.id,
+        registration_id: row.registration_id,
+        name: row.registration.attendee?.name,
+        email: row.registration.attendee?.email,
+        university_org: row.registration.attendee?.university_org,
+        linkedin: row.registration.attendee?.linkedin || null,
+        github: row.registration.attendee?.github || null,
+        status: row.registration.status,
+        checked_in: row.registration.checked_in,
+        score: row.score,
+        max_score: row.max_score,
+        answers: row.answers,
+        submitted_at: row.created_at,
+      })),
+    };
+  }
+
   async exportCsv(eventId: string, ids?: string[]): Promise<string> {
     let registrations = await this.findByEvent(eventId);
     if (ids && ids.length > 0) {
@@ -562,7 +636,7 @@ export class RegistrationsService {
       registrations = registrations.filter(r => idSet.has(r.id));
     }
     const header =
-      'ID,Name,Email,Phone,Organization,GitHub,LinkedIn,CNIC,Gender,Best Describes You,Domain,Track,Slot,Role Bucket,Mode,Is Captain,Years Experience,Prior Hackathons,Skills,AI Experience,Portfolio,Best Project,Ambassador,Motivation,Status,Acknowledged,Checked In,Registered At,Credits Email,Credits Redeemed At\n';
+      'ID,Name,Email,Phone,Organization,GitHub,LinkedIn,CNIC,Gender,Best Describes You,Domain,Track,Slot,Role Bucket,Mode,Is Captain,Years Experience,Prior Hackathons,Skills,AI Experience,Portfolio,Best Project,Ambassador,Motivation,Hiring Score,Hiring Answers,Status,Acknowledged,Checked In,Registered At,Credits Email,Credits Redeemed At\n';
     const creditRows: Array<{
       registration_id: string;
       email_status: string;
@@ -572,6 +646,10 @@ export class RegistrationsService {
       [eventId],
     );
     const creditsByReg = new Map(creditRows.map((c) => [c.registration_id, c]));
+    const hiringRows = await this.assessmentRepo.find({ where: { event_id: eventId } });
+    const hiringByReg = new Map(hiringRows.map((h) => [h.registration_id, h]));
+    const hiringQuestions = (await this.eventRepo.findOne({ where: { id: eventId } }))?.assessment
+      ?.questions ?? [];
     const rows = registrations
       .map((r) => {
         const a = r.attendee;
@@ -580,13 +658,21 @@ export class RegistrationsService {
           : '';
         const skills = (r.skills || []).join('; ');
         const credit = creditsByReg.get(r.id);
+        const hiring = hiringByReg.get(r.id);
+        const hiringScore = hiring ? `${hiring.score}/${hiring.max_score}` : '';
+        const hiringAnswers = hiring
+          ? hiringQuestions
+              .map((q) => `${q.label} ${hiring.answers?.[q.id] ?? ''}`)
+              .join(' | ')
+              .replace(/"/g, '""')
+          : '';
         const creditsRedeemedAt = credit?.redeemed_at
           ? new Date(credit.redeemed_at)
               .toISOString()
               .replace('T', ' ')
               .replace(/\.\d{3}Z$/, ' UTC')
           : '';
-        return `"${r.id}","${a?.name}","${a?.email}","${a?.phone}","${a?.university_org}","${a?.github || ''}","${a?.linkedin || ''}","${a?.cnic || ''}","${a?.gender || ''}","${a?.best_describes_you || ''}","${r.domain || ''}","${r.track || ''}","${r.slot || ''}","${r.role_bucket || ''}","${r.registration_mode || ''}","${r.is_captain}","${r.years_experience || ''}","${r.prior_hackathons || ''}","${skills.replace(/"/g, '""')}","${r.ai_experience || ''}","${(r.portfolio_url || '').replace(/"/g, '""')}","${(r.best_project || '').replace(/"/g, '""')}","${(r.ambassador || '').replace(/"/g, '""')}","${(r.motivation || '').replace(/"/g, '""')}","${r.status}","${r.acknowledged}","${r.checked_in}","${registeredAt}","${credit?.email_status || ''}","${creditsRedeemedAt}"`;
+        return `"${r.id}","${a?.name}","${a?.email}","${a?.phone}","${a?.university_org}","${a?.github || ''}","${a?.linkedin || ''}","${a?.cnic || ''}","${a?.gender || ''}","${a?.best_describes_you || ''}","${r.domain || ''}","${r.track || ''}","${r.slot || ''}","${r.role_bucket || ''}","${r.registration_mode || ''}","${r.is_captain}","${r.years_experience || ''}","${r.prior_hackathons || ''}","${skills.replace(/"/g, '""')}","${r.ai_experience || ''}","${(r.portfolio_url || '').replace(/"/g, '""')}","${(r.best_project || '').replace(/"/g, '""')}","${(r.ambassador || '').replace(/"/g, '""')}","${(r.motivation || '').replace(/"/g, '""')}","${hiringScore}","${hiringAnswers}","${r.status}","${r.acknowledged}","${r.checked_in}","${registeredAt}","${credit?.email_status || ''}","${creditsRedeemedAt}"`;
       })
       .join('\n');
     return header + rows;
