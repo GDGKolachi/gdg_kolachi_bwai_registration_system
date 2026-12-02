@@ -11,6 +11,9 @@ import TeamDeposit from './features/teams-public/views/team-deposit';
 import CreditsResend from './features/credits-public/views/credits-resend';
 import CreditsConfirm from './features/credits-public/views/credits-confirm';
 import OnlineJoin from './features/online-join/views/online-join';
+import MyEventRequest from './features/my-event/views/my-event-request';
+import MyEventPage from './features/my-event/views/my-event-page';
+import StationPage from './features/my-event/views/station-page';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
 import EventCrud from './features/admin/event-management/views/event-crud';
@@ -22,6 +25,11 @@ import HackathonCheckinView from './features/admin/hackathon-checkin/views/hacka
 import TeamsManagement from './features/admin/teams/views/teams-management';
 import AssessmentResponses from './features/admin/assessments/views/assessment-responses';
 import QrScanView from './features/admin/qr-scan/views/qr-scan-view';
+import QrActionsManager from './features/admin/qr-actions/views/qr-actions-manager';
+import ActionScanner from './features/admin/qr-actions/views/action-scanner';
+import AttendeeDirectory from './features/admin/attendees/views/attendee-directory';
+import AttendeeProfile from './features/admin/attendees/views/attendee-profile';
+import TalentPools from './features/admin/attendees/views/talent-pools';
 import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
 import UsersManagement from './features/admin/users/views/users-management';
 import EmailTemplatesView from './features/admin/email-templates/views/email-templates-view';
@@ -78,6 +86,9 @@ function App() {
         <Route path="/credits/resend" element={<CreditsResend />} />
         <Route path="/credits/:token" element={<CreditsConfirm />} />
         <Route path="/join/:token" element={<OnlineJoin />} />
+        <Route path="/me" element={<MyEventRequest />} />
+        <Route path="/me/:token" element={<MyEventPage />} />
+        <Route path="/station/:code" element={<StationPage />} />
       </Route>
       <Route path="/admin/login" element={<Login />} />
       <Route
@@ -97,6 +108,11 @@ function App() {
         <Route path="teams/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><TeamsManagement /></AuthGate>} />
         <Route path="assessments/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><AssessmentResponses /></AuthGate>} />
         <Route path="qr-scan" element={<AuthGate allow={CHECKIN_ROLES}><QrScanView /></AuthGate>} />
+        <Route path="qr-actions" element={<AuthGate allow={MANAGEMENT_ROLES}><QrActionsManager /></AuthGate>} />
+        <Route path="action-scan" element={<AuthGate allow={CHECKIN_ROLES}><ActionScanner /></AuthGate>} />
+        <Route path="attendees" element={<AuthGate allow={MANAGEMENT_ROLES}><AttendeeDirectory /></AuthGate>} />
+        <Route path="attendees/:id" element={<AuthGate allow={MANAGEMENT_ROLES}><AttendeeProfile /></AuthGate>} />
+        <Route path="talent-pools" element={<AuthGate allow={MANAGEMENT_ROLES}><TalentPools /></AuthGate>} />
         <Route path="credits" element={<AuthGate allow={CHECKIN_ROLES}><CreditsDashboard /></AuthGate>} />
         <Route path="email-templates" element={<AuthGate allow={MANAGEMENT_ROLES}><EmailTemplatesView /></AuthGate>} />
         <Route path="users" element={<AuthGate allow={[ROLES.SUPER_ADMIN]}><UsersManagement /></AuthGate>} />

@@ -17,6 +17,13 @@ export interface ActivityInput {
   reason?: string | null;
   metadata?: Record<string, unknown>;
   occurredAt?: Date;
+  /** QR action this entry is a scan of, and the action version in force. */
+  actionId?: string | null;
+  actionVersion?: number | null;
+  /** The entry this one cancels (a voided scan). */
+  reversesId?: string | null;
+  /** Unique; a second insert with the same key is ignored. */
+  dedupeKey?: string | null;
 }
 
 /** An entry about one attendee, with or without a registration (exception requests have none). */
@@ -32,7 +39,8 @@ export interface SqlStatement {
 }
 
 const COLUMNS = `(attendee_id, event_id, registration_id, kind, result, reason,
-  actor_type, actor_id, source, metadata, occurred_at)`;
+  actor_type, actor_id, source, metadata, occurred_at,
+  action_id, action_version, reverses_id, dedupe_key)`;
 
 function common(input: ActivityInput): unknown[] {
   const result = input.result ?? 'accepted';
@@ -51,6 +59,10 @@ function common(input: ActivityInput): unknown[] {
     input.source,
     JSON.stringify(input.metadata ?? {}),
     input.occurredAt ?? new Date(),
+    input.actionId ?? null,
+    input.actionVersion ?? null,
+    input.reversesId ?? null,
+    input.dedupeKey ?? null,
   ];
 }
 
@@ -58,7 +70,10 @@ function common(input: ActivityInput): unknown[] {
 export function insertForAttendee(entry: AttendeeActivity): SqlStatement {
   return {
     sql: `INSERT INTO activity_log ${COLUMNS}
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11,
+                  $12, $13, $14, $15)
+          ON CONFLICT (dedupe_key) DO NOTHING
+          RETURNING id`,
     params: [
       entry.attendeeId,
       entry.eventId ?? null,
@@ -79,9 +94,12 @@ export function insertForRegistrations(
 ): SqlStatement {
   return {
     sql: `INSERT INTO activity_log ${COLUMNS}
-          SELECT r.attendee_id, r.event_id, r.id, $2, $3, $4, $5, $6, $7, $8::jsonb, $9
+          SELECT r.attendee_id, r.event_id, r.id, $2, $3, $4, $5, $6, $7, $8::jsonb, $9,
+                 $10, $11, $12, $13
             FROM registrations r
-           WHERE r.id = ANY($1::uuid[])`,
+           WHERE r.id = ANY($1::uuid[])
+          ON CONFLICT (dedupe_key) DO NOTHING
+          RETURNING id`,
     params: [registrationIds, ...common(input)],
   };
 }

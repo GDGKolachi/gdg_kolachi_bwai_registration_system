@@ -28,6 +28,10 @@ describe('activity SQL builders', () => {
       'public_form',
       '{}',
       AT,
+      null, // action
+      null, // action version
+      null, // reverses
+      null, // dedupe key
     ]);
   });
 
