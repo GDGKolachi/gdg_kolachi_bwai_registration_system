@@ -13,6 +13,8 @@ const navItems = [
   { path: '/admin/events', label: 'Events', allow: MANAGEMENT_ROLES },
   { path: '/admin/event-types', label: 'Event Types', allow: MANAGEMENT_ROLES },
   { path: '/admin/registrations', label: 'Registrations', allow: MANAGEMENT_ROLES },
+  { path: '/admin/attendees', label: 'Attendees', allow: MANAGEMENT_ROLES },
+  { path: '/admin/talent-pools', label: 'Talent Pools', allow: MANAGEMENT_ROLES },
   { path: '/admin/exceptions', label: 'Exceptions', allow: MANAGEMENT_ROLES },
   { path: '/admin/checkin', label: 'Check-in', allow: CHECKIN_ROLES },
   { path: '/admin/hackathon-checkin', label: 'Hackathon Check-in', allow: CHECKIN_ROLES },

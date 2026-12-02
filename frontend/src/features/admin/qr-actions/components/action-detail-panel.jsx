@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { qrActionsApi } from '../qr-actions-api';
 import toast from 'react-hot-toast';
 import { useQrAction, useQrActionScans, useVoidScan } from '../qr-actions-repository';
 import { RESULT_STYLES } from '../qr-actions-constants';
@@ -34,6 +36,28 @@ function VoidForm({ entryId, onDone }) {
   );
 }
 
+/** The printable QR attendees scan to record this action themselves. */
+function StationQr({ actionId }) {
+  const { data } = useQuery({
+    queryKey: ['qr-actions', 'station', actionId],
+    queryFn: () => qrActionsApi.station(actionId),
+  });
+  if (!data) return null;
+  const file = `station-${data.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
+  return (
+    <div className="mt-5 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+      <h3 className="text-sm font-semibold text-slate-800">Station QR for self-scan</h3>
+      <div className="mt-2 flex items-center gap-3">
+        <img src={data.qr_data_url} alt={`Station QR for ${data.name}`} className="h-28 w-28 shrink-0 rounded ring-1 ring-slate-200" />
+        <div className="min-w-0 text-xs text-slate-500">
+          <p>Print this at the booth. Attendees scan it with their phone camera.</p>
+          <a href={data.qr_data_url} download={file} className="mt-2 inline-block font-semibold text-gdg-blue">Download PNG</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Counts, version history and recent scans for one action, with void for organizers. */
 export default function ActionDetailPanel({ actionId }) {
   const { data: action, isLoading } = useQrAction(actionId);
@@ -59,6 +83,7 @@ export default function ActionDetailPanel({ actionId }) {
             </div>
           ))}
         </div>
+        {action.rules?.self_scan && <StationQr actionId={action.id} />}
         <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-800">History</h3>
         <ol className="space-y-1.5 text-sm">
           {[...action.history].reverse().map((h, i) => (

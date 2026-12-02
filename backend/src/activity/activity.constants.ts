@@ -54,6 +54,8 @@ export const ACTIVITY_SOURCE = {
   EMAIL_LINK: 'email_link',
   CREDITS_PAGE: 'credits_page',
   EXCEPTION: 'exception',
+  /** Attendee scanned a booth's station QR from My Event. */
+  STATION_SELF_SCAN: 'station_self_scan',
   BACKFILL: 'backfill',
 } as const;
 export type ActivitySource =

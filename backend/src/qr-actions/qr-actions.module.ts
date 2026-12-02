@@ -7,5 +7,6 @@ import { QrActionsService } from './qr-actions.service';
   imports: [AdminModule],
   controllers: [QrActionsController],
   providers: [QrActionsService],
+  exports: [QrActionsService],
 })
 export class QrActionsModule {}

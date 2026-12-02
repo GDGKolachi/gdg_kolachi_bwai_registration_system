@@ -272,4 +272,30 @@ describe('evaluateScan', () => {
       evaluateScan(ctx({ ...full, acceptedForRegistration: 1 })).result,
     ).toBe('duplicate');
   });
+
+  it('lets attendees self-scan only where the action allows it', () => {
+    expect(evaluateScan(ctx({ scannerRole: 'attendee' })).reason).toBe(
+      'Self-scan is off for this activity',
+    );
+    expect(
+      evaluateScan({
+        ...withRules({ self_scan: true }),
+        scannerRole: 'attendee',
+      }).result,
+    ).toBe('accepted');
+    // Staff roles are unaffected by self_scan.
+    expect(evaluateScan(withRules({ self_scan: true })).result).toBe(
+      'accepted',
+    );
+  });
+});
+
+describe('normalizeRules: self_scan', () => {
+  it('defaults off, keeps it on, and refuses it for check-in', () => {
+    expect(normalizeRules('booth', {}).self_scan).toBe(false);
+    expect(normalizeRules('booth', { self_scan: true }).self_scan).toBe(true);
+    expect(() => normalizeRules('check_in', { self_scan: true })).toThrow(
+      'Check-in cannot be self-scanned',
+    );
+  });
 });
