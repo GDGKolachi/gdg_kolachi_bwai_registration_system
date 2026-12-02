@@ -6,8 +6,6 @@ import { Attendee } from '../entities/attendee.entity';
 import { Event } from '../entities/event.entity';
 import { Registration } from '../entities/registration.entity';
 import { EmailService } from '../email/email.service';
-import { ActivityService } from '../activity/activity.service';
-import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
 
 @Injectable()
 export class ExceptionsService {
@@ -21,7 +19,6 @@ export class ExceptionsService {
     @InjectRepository(Registration)
     private registrationRepo: Repository<Registration>,
     private emailService: EmailService,
-    private activity: ActivityService,
   ) {}
 
   async submit(email: string, requestedEventId: string, reason: string) {
@@ -48,14 +45,6 @@ export class ExceptionsService {
       reason,
     });
     const saved = await this.exceptionRepo.save(exception);
-    await this.activity.record({
-      attendeeId: attendee.id,
-      eventId: requestedEventId,
-      kind: ACTIVITY_KIND.EXCEPTION_SUBMITTED,
-      actorType: 'attendee',
-      source: ACTIVITY_SOURCE.PUBLIC_FORM,
-      metadata: { exception_id: saved.id, reason },
-    });
     return saved;
   }
 
@@ -111,32 +100,7 @@ export class ExceptionsService {
       motivation: `Exception approved: ${exception.reason}`,
       status: 'confirmed',
     });
-    const saved = await this.registrationRepo.save(registration);
-
-    await this.activity.record({
-      attendeeId: exception.attendee_id,
-      eventId: exception.requested_event_id,
-      registrationId: saved.id,
-      kind: ACTIVITY_KIND.EXCEPTION_APPROVED,
-      actorType: 'admin',
-      actorId: adminId,
-      source: ACTIVITY_SOURCE.ADMIN_PANEL,
-      metadata: { exception_id: exception.id },
-    });
-    await this.activity.record({
-      attendeeId: exception.attendee_id,
-      eventId: exception.requested_event_id,
-      registrationId: saved.id,
-      kind: ACTIVITY_KIND.REGISTRATION_CREATED,
-      actorType: 'admin',
-      actorId: adminId,
-      source: ACTIVITY_SOURCE.EXCEPTION,
-      metadata: {
-        exception_id: exception.id,
-        status: 'confirmed',
-        via_exception: true,
-      },
-    });
+    await this.registrationRepo.save(registration);
 
     return exception;
   }
@@ -153,16 +117,6 @@ export class ExceptionsService {
     exception.reviewed_by = adminId;
     exception.reviewed_at = new Date();
     await this.exceptionRepo.save(exception);
-
-    await this.activity.record({
-      attendeeId: exception.attendee_id,
-      eventId: exception.requested_event_id,
-      kind: ACTIVITY_KIND.EXCEPTION_REJECTED,
-      actorType: 'admin',
-      actorId: adminId,
-      source: ACTIVITY_SOURCE.ADMIN_PANEL,
-      metadata: { exception_id: exception.id },
-    });
 
     return exception;
   }

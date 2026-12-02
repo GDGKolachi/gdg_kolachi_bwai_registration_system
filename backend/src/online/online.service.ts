@@ -10,8 +10,6 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { EmailService } from '../email/email.service';
 import { CreditsService } from '../credits/credits.service';
-import { ActivityService } from '../activity/activity.service';
-import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
 import {
   checkinWindow,
   eventStartsAt,
@@ -41,7 +39,6 @@ export class OnlineService {
     @InjectDataSource() private readonly db: DataSource,
     private readonly email: EmailService,
     private readonly credits: CreditsService,
-    private readonly activity: ActivityService,
   ) {}
 
   private async q(sql: string, params: any[] = []): Promise<any[]> {
@@ -268,20 +265,6 @@ export class OnlineService {
         WHERE id = $1`,
       [row.id],
     );
-    if (row.status !== 'attended') {
-      await this.activity.recordForRegistration(row.id, {
-        kind: ACTIVITY_KIND.REGISTRATION_STATUS_CHANGED,
-        actorType: 'attendee',
-        source: ACTIVITY_SOURCE.ONLINE_JOIN,
-        metadata: { from: row.status, to: 'attended' },
-      });
-    }
-    await this.activity.recordForRegistration(row.id, {
-      kind: ACTIVITY_KIND.CHECKIN_CHECKED_IN,
-      result: row.checked_in ? 'duplicate' : 'accepted',
-      actorType: 'attendee',
-      source: ACTIVITY_SOURCE.ONLINE_JOIN,
-    });
     await this.credits.queueOnCheckin(row.id, 'self_checkin');
     return this.view(await this.loadByToken(token));
   }

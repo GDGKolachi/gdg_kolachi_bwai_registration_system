@@ -150,10 +150,7 @@ export class TeamsController {
 
   // Removes the registration's team membership and un-checks them in.
   @Post('hackathon-checkin/:registrationId/unassign')
-  async hackathonUnassign(
-    @Param('registrationId') registrationId: string,
-    @Req() req: any,
-  ) {
-    return this.assignment.unassignMember(registrationId, req.user?.id);
+  async hackathonUnassign(@Param('registrationId') registrationId: string) {
+    return this.assignment.unassignMember(registrationId);
   }
 }
