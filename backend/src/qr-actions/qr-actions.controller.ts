@@ -15,12 +15,9 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import {
-  CHECKIN_ROLES,
-  ORGANIZER_ROLES,
-} from '../common/enums/admin-role.enum';
+import { Can } from '../auth/decorators/can.decorator';
 import { QrActionsService } from './qr-actions.service';
+import { assertEventAccess, canWorkOnEvent } from '../access/access.util';
 import {
   CreateQrActionDto,
   ScanQrActionDto,
@@ -30,34 +27,37 @@ import {
 } from './dto';
 
 /**
- * Organizers configure actions; every check-in role can list the active ones
- * and scan. Whether a given role may scan a given action is a rule on the
+ * Organizers configure actions; anyone with check-in access can list the
+ * active ones (for events in their scope) and scan. Whether a given role may scan a given action is a rule on the
  * action itself, checked by the engine.
  */
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...ORGANIZER_ROLES)
+@Can('qr_actions.manage')
 export class QrActionsController {
   constructor(private readonly actions: QrActionsService) {}
 
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan', 'qr_actions.manage')
   @Get('qr-actions/active')
-  listActive() {
-    return this.actions.listActive();
+  async listActive(@Req() req: any) {
+    const all = await this.actions.listActive();
+    return all.filter((a) => canWorkOnEvent(req.user, a.event_id));
   }
 
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan', 'qr_actions.manage')
   @Get('events/:eventId/qr-actions')
   list(
     @Param('eventId', ParseUUIDPipe) eventId: string,
     @Query('state') state: string | undefined,
     @Req() req: any,
   ) {
+    assertEventAccess(req.user, eventId);
     const onlyActive =
-      state === 'active' || !QrActionsService.canManage(req.user?.role);
+      state === 'active' || !QrActionsService.canManage(req.user?.permissions);
     return this.actions.listForEvent(eventId, onlyActive);
   }
 
+  @Can('qr_actions.manage')
   @Post('events/:eventId/qr-actions')
   create(
     @Param('eventId', ParseUUIDPipe) eventId: string,
@@ -67,11 +67,13 @@ export class QrActionsController {
     return this.actions.create(eventId, dto, req.user?.id ?? null);
   }
 
+  @Can('qr_actions.manage')
   @Get('qr-actions/:id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.actions.get(id);
   }
 
+  @Can('qr_actions.manage')
   @Get('qr-actions/:id/scans')
   scans(
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,6 +82,7 @@ export class QrActionsController {
     return this.actions.scans(id, limit ? parseInt(limit, 10) || 50 : 50);
   }
 
+  @Can('qr_actions.manage')
   @Patch('qr-actions/:id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -89,6 +92,7 @@ export class QrActionsController {
     return this.actions.update(id, dto, req.user?.id ?? null);
   }
 
+  @Can('qr_actions.manage')
   @Post('qr-actions/:id/state')
   @HttpCode(200)
   setState(
@@ -99,19 +103,21 @@ export class QrActionsController {
     return this.actions.setState(id, dto.state, req.user?.id ?? null);
   }
 
+  @Can('qr_actions.manage')
   @Delete('qr-actions/:id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.actions.remove(id);
   }
 
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan')
   @Post('qr-actions/:id/scan')
   @HttpCode(200)
-  scan(
+  async scan(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ScanQrActionDto,
     @Req() req: any,
   ) {
+    assertEventAccess(req.user, await this.actions.eventIdOf(id));
     return this.actions.scan(
       id,
       dto.qr_data,
@@ -120,6 +126,7 @@ export class QrActionsController {
     );
   }
 
+  @Can('qr_actions.manage')
   @Post('qr-actions/scans/:entryId/void')
   @HttpCode(200)
   voidScan(

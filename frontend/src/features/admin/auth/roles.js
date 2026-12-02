@@ -3,9 +3,10 @@ export const ROLES = {
   SUPER_ADMIN: 'super_admin',
   ORGANIZER: 'organizer',
   VOLUNTEER: 'volunteer',
+  MENTOR: 'mentor',
 };
 
-export const ALL_ROLES = [ROLES.SUPER_ADMIN, ROLES.ORGANIZER, ROLES.VOLUNTEER];
+export const ALL_ROLES = [ROLES.SUPER_ADMIN, ROLES.ORGANIZER, ROLES.MENTOR, ROLES.VOLUNTEER];
 
 // Roles allowed into the organising side of the panel (everything except
 // admin accounts, which are super-admin only).
@@ -18,18 +19,21 @@ export const ROLE_LABELS = {
   [ROLES.SUPER_ADMIN]: 'Super Admin',
   [ROLES.ORGANIZER]: 'Organizer',
   [ROLES.VOLUNTEER]: 'Volunteer',
+  [ROLES.MENTOR]: 'Mentor',
 };
 
 export const ROLE_DESCRIPTIONS = {
   [ROLES.SUPER_ADMIN]: 'Full access, including creating and editing admin accounts.',
   [ROLES.ORGANIZER]: 'Everything except admin accounts — events, registrations, exceptions, teams and check-in.',
   [ROLES.VOLUNTEER]: 'Check-in only — desk check-in, hackathon check-in, QR scan and mobile check-in.',
+  [ROLES.MENTOR]: 'Check-in plus attendee profiles: write notes and recommend people for talent pools.',
 };
 
 export const ROLE_BADGE_CLASSES = {
   [ROLES.SUPER_ADMIN]: 'bg-violet-50 text-violet-900 ring-1 ring-violet-200/70',
   [ROLES.ORGANIZER]: 'bg-sky-50 text-sky-900 ring-1 ring-sky-200/70',
   [ROLES.VOLUNTEER]: 'bg-amber-50 text-amber-900 ring-1 ring-amber-200/70',
+  [ROLES.MENTOR]: 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/70',
 };
 
 export const ROLE_OPTIONS = ALL_ROLES.map(value => ({
@@ -46,8 +50,8 @@ export function roleBadgeClass(role) {
   return ROLE_BADGE_CLASSES[role] ?? 'bg-slate-100 text-slate-600 ring-1 ring-slate-200/80';
 }
 
-// Volunteers only ever see check-in screens, so that is their landing page.
-// Everyone else lands on the dashboard.
+// Where to land after sign-in now depends on permissions: see homePathFor in
+// permissions.js. Kept for callers that only know a role.
 export function homePathForRole(role) {
-  return role === ROLES.VOLUNTEER ? '/admin/checkin' : '/admin';
+  return role === ROLES.VOLUNTEER || role === ROLES.MENTOR ? '/admin/checkin' : '/admin';
 }

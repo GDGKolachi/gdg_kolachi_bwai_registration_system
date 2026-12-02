@@ -12,8 +12,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsEmail, IsOptional, Matches, MaxLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { ORGANIZER_ROLES } from '../common/enums/admin-role.enum';
+import { Can } from '../auth/decorators/can.decorator';
 import { MeService } from './me.service';
 
 class RequestLinkDto {
@@ -74,15 +73,17 @@ export class MePublicController {
 /** Organizer tools: copy an attendee's link, print a booth's station QR. */
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...ORGANIZER_ROLES)
+@Can('qr_actions.manage')
 export class MeAdminController {
   constructor(private readonly me: MeService) {}
 
+  @Can('attendees.view')
   @Get('attendees/:id/my-event-link')
   link(@Param('id', ParseUUIDPipe) id: string) {
     return this.me.adminLink(id);
   }
 
+  @Can('qr_actions.manage')
   @Get('qr-actions/:id/station')
   station(@Param('id', ParseUUIDPipe) id: string) {
     return this.me.adminStation(id);

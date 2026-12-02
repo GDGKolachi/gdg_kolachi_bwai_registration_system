@@ -2,8 +2,8 @@ import { Controller, Get, Post, Patch, Delete, Param, Query, Body, UseGuards, Re
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { AdminRole, ORGANIZER_ROLES, CHECKIN_ROLES } from '../common/enums/admin-role.enum';
+import { Can } from '../auth/decorators/can.decorator';
+import { assertEventAccess } from '../access/access.util';
 import { AdminService } from './admin.service';
 import { EventsService } from '../events/events.service';
 import { RegistrationsService } from '../registrations/registrations.service';
@@ -12,9 +12,9 @@ import { CreateEventDto } from '../events/dto/create-event.dto';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
-// Default for every route here: Super Admin + Organizer. Routes a Volunteer
-// needs on event day opt back in with @Roles(...CHECKIN_ROLES).
-@Roles(...ORGANIZER_ROLES)
+// Every route names the permission it needs (common/permissions.ts). A route
+// added without one falls back to this, which only organizers hold.
+@Can('events.manage')
 export class AdminController {
   constructor(
     private adminService: AdminService,
@@ -23,12 +23,14 @@ export class AdminController {
     private exceptionsService: ExceptionsService,
   ) {}
 
+  @Can('dashboard.view')
   @Get('stats')
   getStats() {
     return this.adminService.getStats();
   }
 
   // Event CRUD
+  @Can('events.manage', 'registrations.view', 'checkin.scan', 'attendees.view', 'qr_actions.manage', 'communications.send', 'teams.manage', 'credits.manage', 'dashboard.view')
   @Get('events')
   getEvents(@Query('page') page?: string, @Query('limit') limit?: string) {
     if (page || limit) {
@@ -40,32 +42,38 @@ export class AdminController {
     return this.eventsService.findAll(true);
   }
 
+  @Can('events.manage')
   @Post('events')
   createEvent(@Body() dto: CreateEventDto) {
     return this.eventsService.create(dto);
   }
 
+  @Can('events.manage')
   @Patch('events/:id')
   updateEvent(@Param('id') id: string, @Body() dto: Partial<CreateEventDto>) {
     return this.eventsService.update(id, dto);
   }
 
   // Hiring assessment answers for an event (events.assessment), best score first.
+  @Can('registrations.view')
   @Get('events/:id/assessment-responses')
   getAssessmentResponses(@Param('id') id: string) {
     return this.registrationsService.assessmentResponses(id);
   }
 
+  @Can('registrations.manage')
   @Post('events/:id/lock-acknowledgements')
   lockAcknowledgements(@Param('id') id: string, @Req() req: any) {
     return this.adminService.lockAcknowledgements(id, req.user?.id);
   }
 
+  @Can('registrations.manage')
   @Post('events/:id/unlock-acknowledgements')
   unlockAcknowledgements(@Param('id') id: string) {
     return this.adminService.unlockAcknowledgements(id);
   }
 
+  @Can('events.manage')
   @Delete('events/:id')
   deleteEvent(@Param('id') id: string) {
     return this.eventsService.remove(id);
@@ -73,27 +81,32 @@ export class AdminController {
 
   // Backwards-compat aliases on /admin/workshops* — same handlers, in case
   // any legacy frontend bundle still calls the old paths during rollout.
+  @Can('events.manage', 'registrations.view', 'checkin.scan', 'attendees.view', 'qr_actions.manage', 'communications.send', 'teams.manage', 'credits.manage', 'dashboard.view')
   @Get('workshops')
   legacyGetWorkshops(@Query('page') page?: string, @Query('limit') limit?: string) {
     return this.getEvents(page, limit);
   }
 
+  @Can('events.manage')
   @Post('workshops')
   legacyCreateWorkshop(@Body() dto: CreateEventDto) {
     return this.eventsService.create(dto);
   }
 
+  @Can('events.manage')
   @Patch('workshops/:id')
   legacyUpdateWorkshop(@Param('id') id: string, @Body() dto: Partial<CreateEventDto>) {
     return this.eventsService.update(id, dto);
   }
 
+  @Can('events.manage')
   @Delete('workshops/:id')
   legacyDeleteWorkshop(@Param('id') id: string) {
     return this.eventsService.remove(id);
   }
 
   // Registrations with search/filter/pagination
+  @Can('registrations.view')
   @Get('registrations')
   getRegistrations(
     @Query('event_id') eventId: string,
@@ -149,6 +162,7 @@ export class AdminController {
     });
   }
 
+  @Can('registrations.view')
   @Get('registrations/ambassadors')
   getAmbassadors(
     @Query('event_id') eventId: string,
@@ -157,6 +171,7 @@ export class AdminController {
     return this.adminService.getAmbassadors(eventId || legacyEventId);
   }
 
+  @Can('registrations.export')
   @Get('registrations/export')
   async exportRegistrations(
     @Query('event_id') eventId: string,
@@ -173,6 +188,7 @@ export class AdminController {
   }
 
   // Status transitions
+  @Can('registrations.manage')
   @Patch('registrations/status')
   updateRegistrationsStatus(
     @Body('ids') ids: string[],
@@ -182,6 +198,7 @@ export class AdminController {
     return this.adminService.bulkUpdateStatus(ids, status, req.user?.id);
   }
 
+  @Can('registrations.manage')
   @Patch('registrations/:id/status')
   updateRegistrationStatus(
     @Param('id') id: string,
@@ -191,6 +208,7 @@ export class AdminController {
     return this.adminService.updateRegistrationStatus(id, status, req.user?.id);
   }
 
+  @Can('registrations.manage')
   @Patch('registrations/bulk-status')
   bulkUpdateStatus(
     @Body('ids') ids: string[],
@@ -200,6 +218,7 @@ export class AdminController {
     return this.adminService.bulkUpdateStatus(ids, status, req.user?.id);
   }
 
+  @Can('registrations.manage')
   @Post('registrations/import-status')
   importCsvStatus(
     @Body('csv') csv: string,
@@ -217,6 +236,7 @@ export class AdminController {
   }
 
   // Send reminder email (entry pass + custom message) to shortlisted/confirmed registrations
+  @Can('communications.send')
   @Post('registrations/reminder')
   sendReminder(
     @Body('ids') ids: string[],
@@ -227,6 +247,7 @@ export class AdminController {
 
   // Sends only the WhatsApp group invite. The link is validated before any
   // email goes out — a blast is the wrong place to find out it was wrong.
+  @Can('communications.send')
   @Post('registrations/whatsapp-group')
   sendWhatsappGroup(
     @Body('ids') ids: string[],
@@ -238,6 +259,7 @@ export class AdminController {
 
   // Tells unconfirmed shortlisted registrations that their window closed and the
   // spot is gone. Flags them expired, and optionally rejects them outright.
+  @Can('communications.send')
   @Post('registrations/acknowledgement-expired')
   sendAcknowledgementExpired(
     @Body('ids') ids: string[],
@@ -252,6 +274,7 @@ export class AdminController {
     });
   }
 
+  @Can('communications.send')
   @Post('registrations/rejection')
   sendRejection(
     @Body('ids') ids: string[],
@@ -268,94 +291,79 @@ export class AdminController {
   }
 
   // QR Scan
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan')
   @Post('qr-scan')
-  scanQrCode(@Body('qr_data') qrData: string) {
-    return this.adminService.scanQrCode(qrData);
+  async scanQrCode(@Body('qr_data') qrData: string, @Req() req: any) {
+    const result = await this.adminService.scanQrCode(qrData);
+    assertEventAccess(req.user, result.event_id);
+    return result;
   }
 
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan')
   @Patch('qr-scan/:id/attend')
-  markAttendedFromScan(@Param('id') id: string, @Req() req: any) {
+  async markAttendedFromScan(@Param('id') id: string, @Req() req: any) {
+    assertEventAccess(req.user, await this.adminService.eventIdOfRegistration(id));
     return this.adminService.markAttendedFromScan(id, req.user?.id);
   }
 
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan')
   @Get('checkin-stats/:eventId')
-  getCheckinStats(@Param('eventId') eventId: string) {
+  getCheckinStats(@Param('eventId') eventId: string, @Req() req: any) {
+    assertEventAccess(req.user, eventId);
     return this.adminService.getCheckinStats(eventId);
   }
 
   // Exceptions
+  @Can('registrations.manage')
   @Get('exceptions')
   getExceptions() {
     return this.exceptionsService.findAll();
   }
 
+  @Can('registrations.manage')
   @Patch('exceptions/:id/approve')
   approveException(@Param('id') id: string, @Req() req: any) {
     return this.exceptionsService.approve(id, req.user.id);
   }
 
+  @Can('registrations.manage')
   @Patch('exceptions/:id/reject')
   rejectException(@Param('id') id: string, @Req() req: any) {
     return this.exceptionsService.reject(id, req.user.id);
   }
 
   // Check-in
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan')
   @Get('checkin/search')
   searchCheckin(
     @Query('event_id') eventId: string,
     @Query('workshop_id') legacyEventId: string,
     @Query('q') query: string,
+    @Req() req: any,
   ) {
+    assertEventAccess(req.user, eventId || legacyEventId);
     return this.adminService.searchCheckin(eventId || legacyEventId, query);
   }
 
-  @Roles(...CHECKIN_ROLES)
+  @Can('checkin.scan')
   @Patch('checkin/:id/toggle')
-  toggleCheckin(@Param('id') id: string, @Req() req: any) {
+  async toggleCheckin(@Param('id') id: string, @Req() req: any) {
+    assertEventAccess(req.user, await this.adminService.eventIdOfRegistration(id));
     return this.adminService.toggleCheckin(id, req.user?.id);
   }
 
   // Soft delete — hides the participant everywhere and frees their seat.
   // The row is kept and can be restored.
+  @Can('registrations.manage')
   @Delete('registrations/:id')
   softDeleteRegistration(@Param('id') id: string, @Req() req: any) {
     return this.adminService.softDeleteRegistration(id, req.user?.id);
   }
 
+  @Can('registrations.manage')
   @Post('registrations/:id/restore')
   restoreRegistration(@Param('id') id: string, @Req() req: any) {
     return this.adminService.restoreRegistration(id, req.user?.id);
   }
-
-  // Users (Admin) CRUD
-  @Roles(AdminRole.SUPER_ADMIN)
-  @Get('users')
-  getUsers(@Query('page') page?: string, @Query('limit') limit?: string) {
-    return this.adminService.getUsers(
-      page ? parseInt(page) : 1,
-      limit ? parseInt(limit) : 20,
-    );
-  }
-
-  @Roles(AdminRole.SUPER_ADMIN)
-  @Post('users')
-  createUser(@Body() body: { email: string; password: string; name: string }) {
-    return this.adminService.createUser(body);
-  }
-
-  @Roles(AdminRole.SUPER_ADMIN)
-  @Patch('users/:id')
-  updateUser(@Param('id') id: string, @Body() body: { email?: string; password?: string; name?: string }) {
-    return this.adminService.updateUser(id, body);
-  }
-
-  @Roles(AdminRole.SUPER_ADMIN)
-  @Delete('users/:id')
-  deleteUser(@Param('id') id: string, @Req() req: any) {
-    return this.adminService.deleteUser(id, req.user?.id);
-  }
+  // Admin accounts live in access/users.controller.ts.
 }

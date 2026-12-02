@@ -9,7 +9,6 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { AdminService } from '../admin/admin.service';
-import { ORGANIZER_ROLES } from '../common/enums/admin-role.enum';
 import {
   ACTIVITY_KIND,
   ACTIVITY_SOURCE,
@@ -646,8 +645,18 @@ export class QrActionsService {
     };
   }
 
-  /** Organizers see every action; others only active ones. */
-  static canManage(role: string) {
-    return (ORGANIZER_ROLES as string[]).includes(role);
+  /** Who sees paused, draft and archived actions too: those who manage them. */
+  static canManage(permissions: string[] | undefined) {
+    return (permissions ?? []).includes('qr_actions.manage');
+  }
+
+  /** The event an action belongs to, for event-scope checks. */
+  async eventIdOf(id: string): Promise<string> {
+    const [row] = await this.q(
+      `SELECT event_id FROM qr_actions WHERE id = $1`,
+      [id],
+    );
+    if (!row) throw new NotFoundException('QR action not found');
+    return row.event_id as string;
   }
 }
