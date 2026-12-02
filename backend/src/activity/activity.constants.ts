@@ -23,6 +23,10 @@ export const ACTIVITY_KIND = {
   EXCEPTION_SUBMITTED: 'exception.submitted',
   EXCEPTION_APPROVED: 'exception.approved',
   EXCEPTION_REJECTED: 'exception.rejected',
+  /** A scan against a configured QR action; result says whether it counted. */
+  QR_ACTION_SCAN: 'qr_action.scan',
+  /** Cancels an accepted scan (reverses_id points at it). */
+  QR_ACTION_VOIDED: 'qr_action.voided',
 } as const;
 export type ActivityKind = (typeof ACTIVITY_KIND)[keyof typeof ACTIVITY_KIND];
 

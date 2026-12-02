@@ -52,6 +52,13 @@ export class ActivityLog {
   @Column({ type: 'uuid', nullable: true })
   reverses_id: string | null;
 
+  /** Set on QR action scans (`qr_action.scan`, `qr_action.voided`). */
+  @Column({ type: 'uuid', nullable: true })
+  action_id: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  action_version: number | null;
+
   /** Set by the backfill so re-running it never duplicates rows. */
   @Column({ type: 'varchar', length: 200, nullable: true })
   dedupe_key: string | null;
