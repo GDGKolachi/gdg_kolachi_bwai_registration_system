@@ -154,7 +154,7 @@ export function AgendaTab({ entry, now }) {
         <h2 className="text-sm font-semibold text-slate-800">{agenda.length} blocks</h2>
         <button type="button" className="ui-btn-secondary !px-3 !py-1.5 text-xs" onClick={() => downloadAgendaIcs(entry)}>Add to calendar</button>
       </div>
-      <ol className="relative space-y-2 before:absolute before:bottom-2 before:left-[3.6rem] before:top-2 before:w-px before:bg-slate-200">
+      <ol className="relative space-y-2 before:absolute before:bottom-2 before:left-[4.85rem] before:top-2 before:w-px before:bg-slate-200">
         {agenda.map((item) => {
           const start = new Date(item.starts_at);
           const end = new Date(item.ends_at);
@@ -164,9 +164,9 @@ export function AgendaTab({ entry, now }) {
           const expanded = open === item.id || isNow;
           return (
             <li key={item.id} ref={isNow || (!s.current && isNext) ? nowRef : null}
-              className={`relative grid grid-cols-[3.2rem_minmax(0,1fr)] gap-3 ${done && !isNow ? 'opacity-55' : ''}`}>
-              <time className="pt-3 text-right text-xs font-semibold tabular-nums text-slate-500">{startOf(item)}</time>
-              <span aria-hidden className={`absolute left-[3.35rem] top-4 h-2.5 w-2.5 rounded-full ring-4 ring-white ${isNow ? 'bg-emerald-500' : toneOf(item.kind).dot}`} />
+              className={`relative grid grid-cols-[4.4rem_minmax(0,1fr)] gap-3 ${done && !isNow ? 'opacity-55' : ''}`}>
+              <time className="whitespace-nowrap pt-3 text-right text-xs font-semibold tabular-nums text-slate-500">{startOf(item)}</time>
+              <span aria-hidden className={`absolute left-[4.6rem] top-4 h-2.5 w-2.5 rounded-full ring-4 ring-white ${isNow ? 'bg-emerald-500' : toneOf(item.kind).dot}`} />
               <button type="button" onClick={() => setOpen(expanded && !isNow ? null : item.id)}
                 className={`ml-3 rounded-xl p-3 text-left ring-1 ${isNow ? 'bg-emerald-50 ring-2 ring-emerald-400' : item.kind === 'deadline' ? 'bg-rose-50/60 ring-rose-200' : 'bg-white ring-slate-200'}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
