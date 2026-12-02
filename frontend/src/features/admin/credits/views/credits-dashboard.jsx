@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAdminEvents } from '../../event-management/admin-event-repository';
 import { useCurrentUser } from '../../auth/use-current-user';
-import { MANAGEMENT_ROLES } from '../../auth/roles';
 import {
   useCreditsSummary,
   useCreditsFollowUp,
@@ -181,8 +180,8 @@ function FollowUpTable({ eventId, tab, onQr, onMark }) {
 
 export default function CreditsDashboard() {
   const { data: events, isLoading: eventsLoading } = useAdminEvents();
-  const { hasRole } = useCurrentUser();
-  const isOrganizer = hasRole(MANAGEMENT_ROLES);
+  const { can } = useCurrentUser();
+  const isOrganizer = can('credits.manage');
 
   const eventList = useMemo(() => {
     const list = Array.isArray(events) ? events : events?.data || [];

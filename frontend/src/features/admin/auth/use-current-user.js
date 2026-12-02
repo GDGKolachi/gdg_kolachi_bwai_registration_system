@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getCurrentUserSnapshot, subscribeToAuth } from './auth-service';
 import { ROLES } from './roles';
+import { homePathFor, permissionsOf } from './permissions';
 
 function serverSnapshot() {
   return null;
@@ -11,7 +12,13 @@ function serverSnapshot() {
 export function useCurrentUser() {
   const user = useSyncExternalStore(subscribeToAuth, getCurrentUserSnapshot, serverSnapshot);
   const role = user?.role ?? null;
+  const permissions = permissionsOf(user);
   return {
+    permissions,
+    /** True when the account holds any of these permissions. */
+    can: (...perms) => perms.flat().some((p) => permissions.includes(p)),
+    home: homePathFor(user),
+    eventIds: user?.event_ids ?? null,
     user,
     role,
     isSuperAdmin: role === ROLES.SUPER_ADMIN,

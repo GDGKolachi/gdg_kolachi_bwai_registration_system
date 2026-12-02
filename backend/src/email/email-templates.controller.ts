@@ -14,8 +14,7 @@ import {
 import { IsEmail, IsIn, IsObject, IsOptional, IsString } from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { ORGANIZER_ROLES } from '../common/enums/admin-role.enum';
+import { Can } from '../auth/decorators/can.decorator';
 import { EmailTemplatesService } from './email-templates.service';
 import { EmailService } from './email.service';
 import { THEMES } from './templates/themes';
@@ -50,33 +49,38 @@ class TestDto extends PreviewDto {
  */
 @Controller('admin/email-templates')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...ORGANIZER_ROLES)
+@Can('communications.send')
 export class EmailTemplatesController {
   constructor(
     private readonly templates: EmailTemplatesService,
     private readonly email: EmailService,
   ) {}
 
+  @Can('communications.send')
   @Get()
   list() {
     return this.templates.list();
   }
 
+  @Can('communications.send')
   @Put('settings')
   setTheme(@Body() dto: ThemeDto, @Req() req: any) {
     return this.templates.setTheme(dto.theme, req.user?.id ?? null);
   }
 
+  @Can('communications.send')
   @Put(':type')
   save(@Param('type') type: string, @Body() dto: CopyDto, @Req() req: any) {
     return this.templates.save(type, dto, req.user?.id ?? null);
   }
 
+  @Can('communications.send')
   @Delete(':type')
   reset(@Param('type') type: string) {
     return this.templates.reset(type);
   }
 
+  @Can('communications.send')
   @Post(':type/preview')
   @HttpCode(200)
   preview(@Param('type') type: string, @Body() dto: PreviewDto) {
@@ -84,6 +88,7 @@ export class EmailTemplatesController {
   }
 
   /** Renders the sample (with the unsaved copy, if given) and sends it to one address, subject prefixed [TEST]. */
+  @Can('communications.send')
   @Post(':type/test')
   @HttpCode(200)
   async test(@Param('type') type: string, @Body() dto: TestDto) {

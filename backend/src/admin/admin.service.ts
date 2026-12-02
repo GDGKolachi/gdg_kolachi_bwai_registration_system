@@ -9,14 +9,12 @@ import { Admin } from '../entities/admin.entity';
 import { EmailService } from '../email/email.service';
 import { CreditRedemption } from '../entities/credit-redemption.entity';
 import { CreditsService } from '../credits/credits.service';
-import { AdminRole, ADMIN_ROLES } from '../common/enums/admin-role.enum';
 import { ActivityService } from '../activity/activity.service';
 import {
   ACTIVITY_KIND,
   ACTIVITY_SOURCE,
   ActivitySource,
 } from '../activity/activity.constants';
-import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class AdminService {
@@ -870,6 +868,16 @@ export class AdminService {
     };
   }
 
+  /** For event-scope checks before a check-in write. */
+  async eventIdOfRegistration(registrationId: string): Promise<string> {
+    const reg = await this.registrationRepo.findOne({
+      where: { id: registrationId },
+      select: ['id', 'event_id'],
+    });
+    if (!reg) throw new NotFoundException('Registration not found');
+    return reg.event_id;
+  }
+
   async markAttendedFromScan(registrationId: string, adminId?: string) {
     const registration = await this.registrationRepo.findOne({
       where: { id: registrationId },
@@ -992,98 +1000,6 @@ export class AdminService {
       ...this.adminActor(adminId),
     });
     return saved;
-  }
-
-  async getUsers(page = 1, limit = 20) {
-    const [data, total] = await this.adminRepo.findAndCount({
-      order: { created_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-      select: ['id', 'email', 'name', 'role', 'created_at'],
-    });
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
-  }
-
-  private assertValidRole(role: string): void {
-    if (!ADMIN_ROLES.includes(role as AdminRole)) {
-      throw new BadRequestException(`Invalid role. Must be one of: ${ADMIN_ROLES.join(', ')}`);
-    }
-  }
-
-  /**
-   * Locking every Super Admin out of the panel is unrecoverable without shell
-   * access to the database, so the last one can't be demoted or deleted.
-   */
-  private async assertNotLastSuperAdmin(user: Admin, action: 'demote' | 'delete'): Promise<void> {
-    if (user.role !== AdminRole.SUPER_ADMIN) return;
-    const superAdmins = await this.adminRepo.count({ where: { role: AdminRole.SUPER_ADMIN } });
-    if (superAdmins <= 1) {
-      throw new BadRequestException(
-        `Cannot ${action} the last Super Admin — promote another user first.`,
-      );
-    }
-  }
-
-  async createUser(data: { email: string; password: string; name: string; role?: string }) {
-    const existing = await this.adminRepo.findOne({ where: { email: data.email } });
-    if (existing) throw new BadRequestException('Email already exists');
-
-    const role = data.role ?? AdminRole.ORGANIZER;
-    this.assertValidRole(role);
-
-    const passwordHash = await bcrypt.hash(data.password, 10);
-    const user = this.adminRepo.create({
-      email: data.email,
-      password_hash: passwordHash,
-      name: data.name,
-      role,
-    });
-    const saved = await this.adminRepo.save(user);
-    return {
-      id: saved.id,
-      email: saved.email,
-      name: saved.name,
-      role: saved.role,
-      created_at: saved.created_at,
-    };
-  }
-
-  async updateUser(
-    id: string,
-    data: { email?: string; password?: string; name?: string; role?: string },
-  ) {
-    const user = await this.adminRepo.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-
-    if (data.role && data.role !== user.role) {
-      this.assertValidRole(data.role);
-      await this.assertNotLastSuperAdmin(user, 'demote');
-      user.role = data.role;
-    }
-    if (data.email) user.email = data.email;
-    if (data.name) user.name = data.name;
-    if (data.password) user.password_hash = await bcrypt.hash(data.password, 10);
-
-    const saved = await this.adminRepo.save(user);
-    return {
-      id: saved.id,
-      email: saved.email,
-      name: saved.name,
-      role: saved.role,
-      created_at: saved.created_at,
-    };
-  }
-
-  async deleteUser(id: string, actingAdminId?: string) {
-    if (actingAdminId && actingAdminId === id) {
-      throw new BadRequestException('You cannot delete your own account.');
-    }
-    const user = await this.adminRepo.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-    await this.assertNotLastSuperAdmin(user, 'delete');
-
-    await this.adminRepo.delete(id);
-    return { deleted: true };
   }
 
   async getEventsPaginated(page = 1, limit = 20) {

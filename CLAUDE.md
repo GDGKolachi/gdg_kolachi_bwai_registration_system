@@ -14,7 +14,7 @@
 - `ExceptionRequest` (attendee, requested event, reason, status, reviewed_by).
 - Hackathon teams: `Team` (team_number, name, primary_domain, status forming|full|locked, origin auto|self_registered, captain, idea fields, deposit/payment_* workflow), `TeamMember` (role/domain snapshots, is_anchor), `TeamFormationConfig` (max teams/size, role targets, scoring weights), `RoleCategory` (best_describes_you -> bucket).
 - `CreditRedemption` (one per registration; token, email send state machine, click funnel, redeemed_at/via).
-- `Admin` with roles `super_admin` / `organizer` / `volunteer` (`common/enums/admin-role.enum.ts`; CHECKIN_ROLES = all three, ORGANIZER_ROLES = super+organizer).
+- `Admin` with roles `super_admin` / `organizer` / `mentor` / `volunteer` (`common/enums/admin-role.enum.ts`). Access is by permissions (`common/permissions.ts`, mirrored in frontend `features/admin/auth/permissions.js`): roles are presets (`ROLE_PRESETS`); `admins.permissions` (text[], null = preset) customises them, `event_ids` (uuid[], null = all) limits check-in and QR scanning (`access/access.util.ts`), `access_expires_at` ends sign-in and live sessions. Routes declare `@Can(...perms)` (any of), checked by `RolesGuard`; `JwtStrategy` reloads the admin every request so changes apply at once. Super admins always have everything; the last one cannot be demoted, expired or deleted. Accounts: `access/` (`/admin/users`, `/admin/users/:id/activity` = scans, notes, pool decisions by that person); `GET /auth/me` refreshes the panel's copy.
 - Hackathon option lists (domains, skills -> buckets, answer limits) live in `common/constants/hackathon.constants.ts`, mirrored on frontend in `features/registration/registration-constants.js` (keep in sync).
 
 ## Business rules

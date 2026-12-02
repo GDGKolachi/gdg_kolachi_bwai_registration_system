@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { authApi } from '../auth-api';
 import { saveSession } from '../auth-service';
-import { homePathForRole } from '../roles';
+import { homePathFor } from '../permissions';
 import BrandLogo from '../../../../shared/components/BrandLogo';
 import { BRAND_NAME, BRAND_TAGLINE_ADMIN } from '../../../../shared/constants/branding';
 
@@ -46,7 +46,7 @@ export default function Login() {
       const data = await authApi.login(email, password);
       saveSession(data);
       toast.success('Welcome back!');
-      navigate(homePathForRole(data.user?.role));
+      navigate(homePathFor(data.user));
     } catch (err) {
       if (err.response?.status === 429) {
         toast.error('Too many login attempts. Please try again in a few minutes.');

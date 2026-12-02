@@ -10,14 +10,15 @@ const NEXT = {
 };
 
 const VERB = {
-  candidate: 'Mark as candidate',
+  candidate: 'Recommend as candidate',
   active: 'Make active member',
   left: 'Remove from pool',
 };
 
 /** Changes one attendee's state in one pool. A reason is required and kept in the history. */
-export default function PoolDecisionModal({ pool, attendeeName, busy, onSubmit, onClose }) {
-  const options = NEXT[pool.state ?? 'none'];
+export default function PoolDecisionModal({ pool, attendeeName, busy, onSubmit, onClose, recommendOnly = false }) {
+  // Mentors and others who can only recommend propose a candidate; organizers decide.
+  const options = recommendOnly ? ['candidate'] : NEXT[pool.state ?? 'none'];
   const [state, setState] = useState(options[0]);
   const [reason, setReason] = useState('');
 

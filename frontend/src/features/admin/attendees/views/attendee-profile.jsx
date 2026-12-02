@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useCurrentUser } from '../../auth/use-current-user';
-import { ROLES } from '../../auth/roles';
 import { linkedinUrl, githubUrl } from '../../../../shared/utils/profileUrl';
 import { useAddNote, useAttendeeProfile, useProfileViews, useSetMembership } from '../attendees-repository';
 import { attendeesApi } from '../attendees-api';
@@ -83,8 +82,10 @@ function NoteForm({ attendeeId, events }) {
 /** One attendee across every event: figures, pools, notes, and a card per event. */
 export default function AttendeeProfile() {
   const { id } = useParams();
-  const { role } = useCurrentUser();
-  const isSuper = role === ROLES.SUPER_ADMIN;
+  const { can } = useCurrentUser();
+  const isSuper = can('users.manage');
+  const canRecommend = can('talent_pools.recommend', 'talent_pools.manage');
+  const managesPools = can('talent_pools.manage');
   const { data: p, isLoading, error } = useAttendeeProfile(id);
   const setMembership = useSetMembership();
   const [deciding, setDeciding] = useState(null);
@@ -204,9 +205,11 @@ export default function AttendeeProfile() {
                         {POOL_STATE_LABELS[pool.state]}
                       </span>
                     )}
-                    <button type="button" className="text-xs font-semibold text-gdg-blue hover:underline" onClick={() => setDeciding(pool)}>
-                      {pool.state ? 'Change' : 'Add'}
-                    </button>
+                    {(managesPools || (canRecommend && !pool.state)) && (
+                      <button type="button" className="text-xs font-semibold text-gdg-blue hover:underline" onClick={() => setDeciding(pool)}>
+                        {pool.state ? 'Change' : managesPools ? 'Add' : 'Recommend'}
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -230,7 +233,7 @@ export default function AttendeeProfile() {
 
           <section className="ui-card p-5">
             <h2 className="mb-3 text-sm font-semibold text-slate-800">Organizer notes</h2>
-            <NoteForm attendeeId={a.id} events={p.events} />
+            {can('attendees.notes') && <NoteForm attendeeId={a.id} events={p.events} />}
             <ul className="mt-4 space-y-3">
               {p.notes.map((n) => (
                 <li key={n.id} className="text-sm">
@@ -291,6 +294,7 @@ export default function AttendeeProfile() {
 
       {deciding && (
         <PoolDecisionModal pool={deciding} attendeeName={a.name} busy={setMembership.isPending}
+          recommendOnly={!managesPools}
           onSubmit={decide} onClose={() => setDeciding(null)} />
       )}
     </div>

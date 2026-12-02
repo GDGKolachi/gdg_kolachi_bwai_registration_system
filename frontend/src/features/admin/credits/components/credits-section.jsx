@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useCurrentUser } from '../../auth/use-current-user';
-import { MANAGEMENT_ROLES } from '../../auth/roles';
 import {
   useRegistrationCredits,
   useSendCredits,
@@ -31,8 +30,8 @@ export default function CreditsSection({ registrationId, name }) {
   const send = useSendCredits();
   const confirm = useConfirmCredits();
   const unconfirm = useUnconfirmCredits();
-  const { hasRole } = useCurrentUser();
-  const isOrganizer = hasRole(MANAGEMENT_ROLES);
+  const { can } = useCurrentUser();
+  const isOrganizer = can('credits.manage');
 
   const [showQr, setShowQr] = useState(false);
   const [askConfirm, setAskConfirm] = useState(false);
