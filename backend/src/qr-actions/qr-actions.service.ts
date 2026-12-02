@@ -1,0 +1,523 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- raw SQL rows */
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager } from 'typeorm';
+import { AdminService } from '../admin/admin.service';
+import { ORGANIZER_ROLES } from '../common/enums/admin-role.enum';
+import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
+import { insertForAttendee } from '../activity/activity.util';
+import {
+  QR_ACTION_STATES,
+  QR_ACTION_TRANSITIONS,
+  QrActionRules,
+  QrActionState,
+  QrActionType,
+} from './qr-actions.constants';
+import { evaluateScan, normalizeRules, parsePass } from './qr-actions.rules';
+import { CreateQrActionDto, UpdateQrActionDto } from './dto';
+
+export interface Scanner {
+  id: string;
+  role: string;
+}
+
+/** TypeORM's postgres `query()` returns [rows, count] for UPDATE ... RETURNING. */
+function rowsOf(result: any): any[] {
+  return Array.isArray(result) &&
+    result.length === 2 &&
+    Array.isArray(result[0]) &&
+    typeof result[1] === 'number'
+    ? result[0]
+    : result;
+}
+
+/** Accepted scans of an action that no later entry voided. */
+const LIVE_SCANS = `
+  l.kind = 'qr_action.scan' AND l.result = 'accepted'
+  AND NOT EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = l.id)`;
+
+@Injectable()
+export class QrActionsService {
+  private readonly logger = new Logger(QrActionsService.name);
+
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly admin: AdminService,
+  ) {}
+
+  private async q(sql: string, params: unknown[] = [], m?: EntityManager) {
+    return rowsOf(await (m ?? this.db).query(sql, params));
+  }
+
+  // ------------------------------------------------------------------ reads
+
+  async listForEvent(eventId: string, onlyActive: boolean) {
+    return this.q(
+      `SELECT qa.*,
+              (SELECT count(*)::int FROM activity_log l WHERE l.action_id = qa.id AND ${LIVE_SCANS}) AS accepted_count,
+              (SELECT count(*)::int FROM activity_log l WHERE l.action_id = qa.id) AS attempt_count
+         FROM qr_actions qa
+        WHERE qa.event_id = $1 ${onlyActive ? `AND qa.state = 'active'` : ''}
+        ORDER BY CASE qa.state WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END,
+                 qa.created_at`,
+      [eventId],
+    );
+  }
+
+  /** Active actions across events, for the scanner's picker. */
+  async listActive() {
+    return this.q(
+      `SELECT qa.id, qa.name, qa.type, qa.event_id, qa.rules, e.title AS event_title, e.date AS event_date
+         FROM qr_actions qa JOIN events e ON e.id = qa.event_id
+        WHERE qa.state = 'active'
+        ORDER BY e.date DESC, e.title, qa.name`,
+    );
+  }
+
+  private async load(id: string, m?: EntityManager) {
+    const [row] = await this.q(
+      `SELECT * FROM qr_actions WHERE id = $1`,
+      [id],
+      m,
+    );
+    if (!row) throw new NotFoundException('QR action not found');
+    return row;
+  }
+
+  private async attemptCount(id: string, m?: EntityManager): Promise<number> {
+    const [row] = await this.q(
+      `SELECT count(*)::int AS n FROM activity_log WHERE action_id = $1`,
+      [id],
+      m,
+    );
+    return row.n;
+  }
+
+  async get(id: string) {
+    const action = await this.load(id);
+    const history = await this.q(
+      `SELECT version, change, snapshot, changed_by, changed_at
+         FROM qr_action_history WHERE action_id = $1 ORDER BY changed_at, version`,
+      [id],
+    );
+    const [counts] = await this.q(
+      `SELECT count(*) FILTER (WHERE ${LIVE_SCANS})::int AS accepted,
+              count(*) FILTER (WHERE l.kind = 'qr_action.scan')::int AS attempts,
+              count(DISTINCT l.registration_id) FILTER (WHERE ${LIVE_SCANS})::int AS people
+         FROM activity_log l WHERE l.action_id = $1`,
+      [id],
+    );
+    return { ...action, history, counts };
+  }
+
+  async scans(id: string, limit = 50) {
+    await this.load(id);
+    return this.q(
+      `SELECT l.id, l.occurred_at, l.result, l.reason, l.action_version, l.actor_id,
+              l.registration_id, a.name AS attendee_name,
+              EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = l.id) AS voided
+         FROM activity_log l JOIN attendees a ON a.id = l.attendee_id
+        WHERE l.action_id = $1 AND l.kind = 'qr_action.scan'
+        ORDER BY l.occurred_at DESC LIMIT $2`,
+      [id, Math.min(Math.max(limit, 1), 200)],
+    );
+  }
+
+  // ------------------------------------------------------------ add / modify
+
+  private async assertPrerequisites(
+    eventId: string,
+    rules: QrActionRules,
+    m?: EntityManager,
+  ) {
+    const ids = rules.prerequisites.map((p) => p.action_id);
+    if (ids.length === 0) return;
+    const rows = await this.q(
+      `SELECT id FROM qr_actions WHERE id = ANY($1::uuid[]) AND event_id = $2`,
+      [ids, eventId],
+      m,
+    );
+    if (rows.length !== ids.length) {
+      throw new BadRequestException(
+        'Prerequisites must be actions of the same event',
+      );
+    }
+  }
+
+  private async writeHistory(
+    m: EntityManager,
+    action: any,
+    change: 'created' | 'edited' | 'state',
+    adminId: string | null,
+  ) {
+    const snapshot = {
+      name: action.name,
+      description: action.description,
+      type: action.type,
+      state: action.state,
+      rules: action.rules,
+      points: action.points,
+    };
+    await this.q(
+      `INSERT INTO qr_action_history (action_id, version, change, snapshot, changed_by)
+       VALUES ($1, $2, $3, $4::jsonb, $5)`,
+      [action.id, action.version, change, JSON.stringify(snapshot), adminId],
+      m,
+    );
+  }
+
+  async create(
+    eventId: string,
+    dto: CreateQrActionDto,
+    adminId: string | null,
+  ) {
+    const [event] = await this.q(`SELECT id FROM events WHERE id = $1`, [
+      eventId,
+    ]);
+    if (!event) throw new NotFoundException('Event not found');
+    const type = dto.type as QrActionType;
+    const rules = normalizeRules(type, dto.rules);
+    await this.assertPrerequisites(eventId, rules);
+
+    return this.db.transaction(async (m) => {
+      const [action] = await this.q(
+        `INSERT INTO qr_actions (event_id, name, description, type, rules, points, created_by)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7) RETURNING *`,
+        [
+          eventId,
+          dto.name.trim(),
+          dto.description?.trim() || null,
+          type,
+          JSON.stringify(rules),
+          dto.points ?? 0,
+          adminId,
+        ],
+        m,
+      );
+      await this.writeHistory(m, action, 'created', adminId);
+      return action;
+    });
+  }
+
+  /**
+   * Every edit raises the version; scans record the version they were judged
+   * under, so history stays readable after rules change. Type is fixed once
+   * the action has any activity; the event is never editable.
+   */
+  async update(id: string, dto: UpdateQrActionDto, adminId: string | null) {
+    return this.db.transaction(async (m) => {
+      const current = await this.load(id, m);
+      if (current.state === 'archived') {
+        throw new BadRequestException(
+          'Archived actions are read-only. Restore it first.',
+        );
+      }
+      const type = (dto.type ?? current.type) as QrActionType;
+      if (type !== current.type && (await this.attemptCount(id, m)) > 0) {
+        throw new ConflictException(
+          'This action has scans, so its type is fixed. Archive it and create a new one.',
+        );
+      }
+      const rules =
+        dto.rules !== undefined || type !== current.type
+          ? normalizeRules(type, { ...current.rules, ...(dto.rules ?? {}) }, id)
+          : current.rules;
+      await this.assertPrerequisites(current.event_id, rules, m);
+
+      const [action] = await this.q(
+        `UPDATE qr_actions SET name = $2, description = $3, type = $4, rules = $5::jsonb,
+                points = $6, version = version + 1, updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [
+          id,
+          dto.name?.trim() || current.name,
+          dto.description !== undefined
+            ? dto.description?.trim() || null
+            : current.description,
+          type,
+          JSON.stringify(rules),
+          dto.points ?? current.points,
+        ],
+        m,
+      );
+      await this.writeHistory(m, action, 'edited', adminId);
+      return action;
+    });
+  }
+
+  async setState(id: string, state: string, adminId: string | null) {
+    if (!QR_ACTION_STATES.includes(state as QrActionState)) {
+      throw new BadRequestException(`Unknown state "${state}"`);
+    }
+    return this.db.transaction(async (m) => {
+      const current = await this.load(id, m);
+      const allowed =
+        QR_ACTION_TRANSITIONS[current.state as QrActionState] ?? [];
+      if (!allowed.includes(state as QrActionState)) {
+        throw new BadRequestException(
+          `Cannot go from ${current.state} to ${state}. Allowed: ${allowed.join(', ') || 'none'}`,
+        );
+      }
+      const [action] = await this.q(
+        `UPDATE qr_actions SET state = $2, updated_at = now(),
+                archived_at = CASE WHEN $3 THEN now() ELSE NULL END
+          WHERE id = $1 RETURNING *`,
+        [id, state, state === 'archived'],
+        m,
+      );
+      await this.writeHistory(m, action, 'state', adminId);
+      return action;
+    });
+  }
+
+  /** Destroy: only while nothing references the action; afterwards archive. */
+  async remove(id: string) {
+    return this.db.transaction(async (m) => {
+      await this.load(id, m);
+      const attempts = await this.attemptCount(id, m);
+      if (attempts > 0) {
+        throw new ConflictException(
+          `This action has ${attempts} recorded scan${attempts === 1 ? '' : 's'}. Archive it instead, so the history stays.`,
+        );
+      }
+      const [dependent] = await this.q(
+        `SELECT name FROM qr_actions
+          WHERE id <> $1 AND rules->'prerequisites' @> jsonb_build_array(jsonb_build_object('action_id', $1::text))`,
+        [id],
+        m,
+      );
+      if (dependent) {
+        throw new ConflictException(
+          `"${dependent.name}" requires this action. Remove that prerequisite first.`,
+        );
+      }
+      await this.q(`DELETE FROM qr_actions WHERE id = $1`, [id], m);
+      return { deleted: true };
+    });
+  }
+
+  // ---------------------------------------------------------------- scanning
+
+  /**
+   * Judges and records one scan. Runs under a per-action advisory lock so two
+   * scanners cannot both slip under a limit or capacity. `clientScanId` makes
+   * a retried request (double tap, flaky network) return the first answer.
+   */
+  async scan(
+    id: string,
+    qrData: string,
+    scanner: Scanner,
+    clientScanId?: string,
+  ) {
+    const registrationId = parsePass(qrData);
+    if (!registrationId) throw new BadRequestException('Not an attendee pass');
+
+    const [reg] = await this.q(
+      `SELECT r.id, r.attendee_id, r.event_id, r.status, r.checked_in, r.deleted_at,
+              a.name AS attendee_name
+         FROM registrations r JOIN attendees a ON a.id = r.attendee_id
+        WHERE r.id = $1`,
+      [registrationId],
+    );
+    if (!reg) throw new NotFoundException('Registration not found');
+
+    const dedupeKey = clientScanId ? `scan:${id}:${clientScanId}` : null;
+
+    const outcome = await this.db.transaction(async (m) => {
+      await this.q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [id], m);
+      const action = await this.load(id, m);
+
+      if (dedupeKey) {
+        const [prior] = await this.q(
+          `SELECT id, result, reason FROM activity_log WHERE dedupe_key = $1`,
+          [dedupeKey],
+          m,
+        );
+        if (prior)
+          return { action, entryId: prior.id, decision: prior, replay: true };
+      }
+
+      const [counts] = await this.q(
+        `SELECT count(*) FILTER (WHERE l.registration_id = $2)::int AS mine,
+                count(*)::int AS total
+           FROM activity_log l WHERE l.action_id = $1 AND ${LIVE_SCANS}`,
+        [id, registrationId],
+        m,
+      );
+      const prereqIds = (action.rules as QrActionRules).prerequisites.map(
+        (p) => p.action_id,
+      );
+      const prereqRows = prereqIds.length
+        ? await this.q(
+            `SELECT qa.id, qa.name,
+                    (SELECT count(*)::int FROM activity_log l
+                      WHERE l.action_id = qa.id AND l.registration_id = $2 AND ${LIVE_SCANS}) AS n
+               FROM qr_actions qa WHERE qa.id = ANY($1::uuid[])`,
+            [prereqIds, registrationId],
+            m,
+          )
+        : [];
+
+      const decision = evaluateScan({
+        action: {
+          event_id: action.event_id,
+          state: action.state,
+          rules: action.rules,
+        },
+        registration: {
+          event_id: reg.event_id,
+          status: reg.status,
+          checked_in: reg.checked_in,
+          deleted: !!reg.deleted_at,
+        },
+        scannerRole: scanner.role,
+        now: new Date(),
+        acceptedForRegistration: counts.mine,
+        acceptedTotal: counts.total,
+        prerequisiteCounts: Object.fromEntries(
+          prereqRows.map((r) => [r.id, r.n]),
+        ),
+        prerequisiteNames: Object.fromEntries(
+          prereqRows.map((r) => [r.id, r.name]),
+        ),
+      });
+
+      const stmt = insertForAttendee({
+        attendeeId: reg.attendee_id,
+        // A pass from another event is logged against the pass's own event.
+        eventId: reg.event_id,
+        registrationId: reg.id,
+        kind: ACTIVITY_KIND.QR_ACTION_SCAN,
+        result: decision.result,
+        reason: decision.reason,
+        actorType: 'admin',
+        actorId: scanner.id,
+        source: ACTIVITY_SOURCE.QR_SCAN,
+        metadata: {
+          action_name: action.name,
+          action_type: action.type,
+          action_event_id: action.event_id,
+          points: decision.result === 'accepted' ? action.points : 0,
+        },
+        actionId: action.id,
+        actionVersion: action.version,
+        dedupeKey,
+      });
+      const [entry] = await this.q(stmt.sql, stmt.params, m);
+      return {
+        action,
+        entryId: entry?.id ?? null,
+        decision,
+        replay: false,
+        counts: {
+          mine: counts.mine + (decision.result === 'accepted' ? 1 : 0),
+          total: counts.total + (decision.result === 'accepted' ? 1 : 0),
+        },
+      };
+    });
+
+    // Side effects run after commit, like every other check-in path.
+    let checkin: { status: string; credits: string | null } | null = null;
+    if (
+      !outcome.replay &&
+      outcome.decision.result === 'accepted' &&
+      outcome.action.type === 'check_in'
+    ) {
+      try {
+        const attended = await this.admin.markAttendedFromScan(
+          reg.id,
+          scanner.id,
+        );
+        checkin = {
+          status: attended.status,
+          credits: attended.credits?.status ?? null,
+        };
+      } catch (err) {
+        this.logger.error(
+          `Check-in side effect failed for ${reg.id}: ${(err as Error).message}`,
+        );
+        checkin = { status: 'error', credits: null };
+      }
+    }
+
+    const rules = outcome.action.rules as QrActionRules;
+    return {
+      entry_id: outcome.entryId,
+      result: outcome.decision.result,
+      reason: outcome.decision.reason,
+      replay: outcome.replay,
+      action: {
+        id: outcome.action.id,
+        name: outcome.action.name,
+        type: outcome.action.type,
+        version: outcome.action.version,
+      },
+      attendee: {
+        registration_id: reg.id,
+        name: reg.attendee_name,
+        status: checkin?.status === 'attended' ? 'attended' : reg.status,
+      },
+      counts: outcome.counts
+        ? {
+            for_attendee: outcome.counts.mine,
+            limit_per_attendee: rules.max_per_attendee || null,
+            total: outcome.counts.total,
+            capacity: rules.capacity,
+          }
+        : null,
+      checkin,
+    };
+  }
+
+  /** Cancels an accepted scan with a reason. The original entry stays. */
+  async voidScan(entryId: string, reason: string, adminId: string) {
+    const text = (reason ?? '').trim();
+    if (text.length < 3)
+      throw new BadRequestException('Give a reason for voiding');
+    return this.db.transaction(async (m) => {
+      const [entry] = await this.q(
+        `SELECT * FROM activity_log WHERE id = $1 AND kind = 'qr_action.scan'`,
+        [entryId],
+        m,
+      );
+      if (!entry) throw new NotFoundException('Scan not found');
+      await this.q(
+        `SELECT pg_advisory_xact_lock(hashtext($1))`,
+        [entry.action_id],
+        m,
+      );
+      if (entry.result !== 'accepted') {
+        throw new BadRequestException('Only accepted scans can be voided');
+      }
+      const stmt = insertForAttendee({
+        attendeeId: entry.attendee_id,
+        eventId: entry.event_id,
+        registrationId: entry.registration_id,
+        kind: ACTIVITY_KIND.QR_ACTION_VOIDED,
+        reason: text,
+        actorType: 'admin',
+        actorId: adminId,
+        source: ACTIVITY_SOURCE.ADMIN_PANEL,
+        actionId: entry.action_id,
+        actionVersion: entry.action_version,
+        reversesId: entry.id,
+        // One void per scan.
+        dedupeKey: `void:${entry.id}`,
+      });
+      const [voided] = await this.q(stmt.sql, stmt.params, m);
+      if (!voided) throw new ConflictException('This scan is already voided');
+      return { voided: true, entry_id: voided.id };
+    });
+  }
+
+  /** Organizers see every action; others only active ones. */
+  static canManage(role: string) {
+    return (ORGANIZER_ROLES as string[]).includes(role);
+  }
+}

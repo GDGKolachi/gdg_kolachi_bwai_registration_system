@@ -17,6 +17,8 @@ const navItems = [
   { path: '/admin/checkin', label: 'Check-in', allow: CHECKIN_ROLES },
   { path: '/admin/hackathon-checkin', label: 'Hackathon Check-in', allow: CHECKIN_ROLES },
   { path: '/admin/qr-scan', label: 'QR Scan', allow: CHECKIN_ROLES },
+  { path: '/admin/action-scan', label: 'Action Scanner', allow: CHECKIN_ROLES },
+  { path: '/admin/qr-actions', label: 'QR Actions', allow: MANAGEMENT_ROLES },
   { path: '/admin/mobile-checkin', label: 'Mobile Check-in', allow: CHECKIN_ROLES },
   { path: '/admin/credits', label: 'Cloud Credits', allow: CHECKIN_ROLES },
   { path: '/admin/email-templates', label: 'Email Templates', allow: MANAGEMENT_ROLES },

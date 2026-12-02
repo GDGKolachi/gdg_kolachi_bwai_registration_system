@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import toast from 'react-hot-toast';
+import { useQrAction, useQrActionScans, useVoidScan } from '../qr-actions-repository';
+import { RESULT_STYLES } from '../qr-actions-constants';
+
+const when = (iso) =>
+  new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+const CHANGE_LABELS = { created: 'Created', edited: 'Edited', state: 'State' };
+
+function VoidForm({ entryId, onDone }) {
+  const [reason, setReason] = useState('');
+  const voidScan = useVoidScan();
+  const submit = async (e) => {
+    e.preventDefault();
+    try {
+      await voidScan.mutateAsync({ entryId, reason });
+      toast.success('Scan voided');
+      onDone();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not void the scan');
+    }
+  };
+  return (
+    <form onSubmit={submit} className="mt-2 flex flex-col gap-2 sm:flex-row">
+      <input className="ui-input" required minLength={3} maxLength={500} value={reason}
+        onChange={(e) => setReason(e.target.value)} placeholder="Why is this scan wrong?"
+        aria-label="Reason for voiding" autoFocus />
+      <div className="flex gap-2">
+        <button type="submit" className="ui-btn-danger" disabled={voidScan.isPending}>Void</button>
+        <button type="button" className="ui-btn-secondary" onClick={onDone}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+/** Counts, version history and recent scans for one action, with void for organizers. */
+export default function ActionDetailPanel({ actionId }) {
+  const { data: action, isLoading } = useQrAction(actionId);
+  const { data: scans } = useQrActionScans(actionId);
+  const [voiding, setVoiding] = useState(null);
+
+  if (isLoading || !action) {
+    return <div className="px-4 py-6 text-sm text-slate-500">Loading…</div>;
+  }
+
+  return (
+    <div className="grid gap-6 border-t border-slate-100 bg-slate-50/60 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="min-w-0">
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            ['Accepted', action.counts.accepted],
+            ['People', action.counts.people],
+            ['Attempts', action.counts.attempts],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg bg-white px-3 py-2 ring-1 ring-slate-200">
+              <div className="text-lg font-bold tabular-nums text-slate-900">{value}</div>
+              <div className="text-xs text-slate-500">{label}</div>
+            </div>
+          ))}
+        </div>
+        <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-800">History</h3>
+        <ol className="space-y-1.5 text-sm">
+          {[...action.history].reverse().map((h, i) => (
+            <li key={i} className="flex justify-between gap-3 text-slate-600">
+              <span>
+                <span className="font-medium text-slate-800">v{h.version}</span>{' '}
+                {CHANGE_LABELS[h.change] ?? h.change}
+                {h.change === 'state' ? `: ${h.snapshot.state}` : ''}
+              </span>
+              <time className="shrink-0 whitespace-nowrap text-slate-400">{when(h.changed_at)}</time>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="min-w-0">
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">Recent scans</h3>
+        {!scans?.length ? (
+          <p className="text-sm text-slate-500">No scans yet.</p>
+        ) : (
+          <ul className="divide-y divide-slate-200/70 rounded-xl bg-white ring-1 ring-slate-200">
+            {scans.map((s) => (
+              <li key={s.id} className="px-3 py-2 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className={`truncate font-medium ${s.voided ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
+                      {s.attendee_name}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {when(s.occurred_at)} · v{s.action_version}
+                      {s.reason ? ` · ${s.reason}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${RESULT_STYLES[s.result]?.box ?? ''}`}>
+                      {s.voided ? 'Voided' : RESULT_STYLES[s.result]?.label ?? s.result}
+                    </span>
+                    {s.result === 'accepted' && !s.voided && voiding !== s.id && (
+                      <button type="button" className="text-xs font-semibold text-rose-700 hover:underline"
+                        onClick={() => setVoiding(s.id)}>
+                        Void
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {voiding === s.id && <VoidForm entryId={s.id} onDone={() => setVoiding(null)} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
