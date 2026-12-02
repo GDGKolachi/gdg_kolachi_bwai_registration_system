@@ -133,9 +133,11 @@ export class QrActionsService {
     await this.load(id);
     return this.q(
       `SELECT l.id, l.occurred_at, l.result, l.reason, l.action_version, l.actor_id,
-              l.registration_id, a.name AS attendee_name,
+              l.actor_type, l.registration_id, a.name AS attendee_name,
+              ad.name AS scanned_by_name,
               EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = l.id) AS voided
          FROM activity_log l JOIN attendees a ON a.id = l.attendee_id
+         LEFT JOIN admins ad ON ad.id = l.actor_id
         WHERE l.action_id = $1 AND l.kind = 'qr_action.scan'
         ORDER BY l.occurred_at DESC LIMIT $2`,
       [id, Math.min(Math.max(limit, 1), 200)],
@@ -424,6 +426,7 @@ export class QrActionsService {
       const decision = evaluateScan({
         action: {
           event_id: action.event_id,
+          type: action.type,
           state: action.state,
           rules: action.rules,
         },
@@ -532,45 +535,115 @@ export class QrActionsService {
     };
   }
 
-  /** Cancels an accepted scan with a reason. The original entry stays. */
+  /**
+   * Cancels an accepted scan with a reason. The original entry stays.
+   * Voiding a check-in also voids that person's other accepted scans at the
+   * event (check-in is what unlocked them) and undoes the check-in itself.
+   */
   async voidScan(entryId: string, reason: string, adminId: string) {
     const text = (reason ?? '').trim();
     if (text.length < 3)
       throw new BadRequestException('Give a reason for voiding');
-    return this.db.transaction(async (m) => {
+    const outcome = await this.db.transaction(async (m) => {
       const [entry] = await this.q(
-        `SELECT * FROM activity_log WHERE id = $1 AND kind = 'qr_action.scan'`,
+        `SELECT l.*, qa.type AS action_type
+           FROM activity_log l LEFT JOIN qr_actions qa ON qa.id = l.action_id
+          WHERE l.id = $1 AND l.kind = 'qr_action.scan'`,
         [entryId],
         m,
       );
       if (!entry) throw new NotFoundException('Scan not found');
-      await this.q(
-        `SELECT pg_advisory_xact_lock(hashtext($1))`,
-        [entry.action_id],
-        m,
-      );
       if (entry.result !== 'accepted') {
         throw new BadRequestException('Only accepted scans can be voided');
       }
-      const stmt = insertForAttendee({
-        attendeeId: entry.attendee_id,
-        eventId: entry.event_id,
-        registrationId: entry.registration_id,
-        kind: ACTIVITY_KIND.QR_ACTION_VOIDED,
-        reason: text,
-        actorType: 'admin',
-        actorId: adminId,
-        source: ACTIVITY_SOURCE.ADMIN_PANEL,
-        actionId: entry.action_id,
-        actionVersion: entry.action_version,
-        reversesId: entry.id,
-        // One void per scan.
-        dedupeKey: `void:${entry.id}`,
-      });
-      const [voided] = await this.q(stmt.sql, stmt.params, m);
+      const isCheckin = entry.action_type === 'check_in';
+      // Everything else this person has at the event, when check-in goes.
+      const followers = isCheckin
+        ? await this.q(
+            `SELECT l.id, l.action_id, l.action_version FROM activity_log l
+              WHERE l.registration_id = $1 AND l.id <> $2 AND ${LIVE_SCANS}
+              ORDER BY l.occurred_at`,
+            [entry.registration_id, entry.id],
+            m,
+          )
+        : [];
+      // Lock every affected action in a fixed order, so concurrent voids and
+      // scans cannot deadlock.
+      const actionIds = [
+        ...new Set([entry.action_id, ...followers.map((f) => f.action_id)]),
+      ].sort();
+      for (const id of actionIds) {
+        await this.q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [id], m);
+      }
+
+      const insertVoid = async (
+        target: { id: string; action_id: string; action_version: number },
+        why: string,
+      ) => {
+        const stmt = insertForAttendee({
+          attendeeId: entry.attendee_id,
+          eventId: entry.event_id,
+          registrationId: entry.registration_id,
+          kind: ACTIVITY_KIND.QR_ACTION_VOIDED,
+          reason: why,
+          actorType: 'admin',
+          actorId: adminId,
+          source: ACTIVITY_SOURCE.ADMIN_PANEL,
+          actionId: target.action_id,
+          actionVersion: target.action_version,
+          reversesId: target.id,
+          metadata: target.id === entry.id ? {} : { cascade_from: entry.id },
+          // One void per scan.
+          dedupeKey: `void:${target.id}`,
+        });
+        const [row] = await this.q(stmt.sql, stmt.params, m);
+        return row;
+      };
+
+      const voided = await insertVoid(entry, text);
       if (!voided) throw new ConflictException('This scan is already voided');
-      return { voided: true, entry_id: voided.id };
+      let cascaded = 0;
+      for (const f of followers) {
+        if (await insertVoid(f, `Check-in voided: ${text}`)) cascaded += 1;
+      }
+
+      // Another live check-in scan (a second gate, say) keeps them inside.
+      let undoCheckin = false;
+      if (isCheckin) {
+        const [other] = await this.q(
+          `SELECT 1 FROM activity_log l JOIN qr_actions qa ON qa.id = l.action_id
+            WHERE l.registration_id = $1 AND qa.type = 'check_in' AND ${LIVE_SCANS}
+            LIMIT 1`,
+          [entry.registration_id],
+          m,
+        );
+        undoCheckin = !other;
+      }
+      return {
+        entryId: voided.id,
+        registrationId: entry.registration_id as string,
+        cascaded,
+        undoCheckin,
+      };
     });
+
+    let checkinUndone = false;
+    if (outcome.undoCheckin) {
+      try {
+        await this.admin.undoCheckinFromVoid(outcome.registrationId, adminId);
+        checkinUndone = true;
+      } catch (err) {
+        this.logger.error(
+          `Undoing check-in failed for ${outcome.registrationId}: ${(err as Error).message}`,
+        );
+      }
+    }
+    return {
+      voided: true,
+      entry_id: outcome.entryId,
+      also_voided: outcome.cascaded,
+      checkin_undone: checkinUndone,
+    };
   }
 
   /** Organizers see every action; others only active ones. */

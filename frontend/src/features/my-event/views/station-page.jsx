@@ -9,6 +9,26 @@ const STYLE = {
   rejected: 'bg-rose-50 text-rose-950 ring-rose-300',
 };
 
+/** Why a station is not taking scans, in the attendee's terms. */
+function closedCopy(station) {
+  if (station.state === 'paused') {
+    return {
+      title: 'Paused for a moment',
+      body: 'This booth has paused scans for now. Try again in a few minutes, or ask someone at the booth.',
+    };
+  }
+  if (station.state === 'draft') {
+    return { title: 'Not open yet', body: 'This activity has not started. Check back later in the event.' };
+  }
+  if (station.state === 'archived') {
+    return { title: 'This activity has ended', body: 'Scans are closed here. Thanks for stopping by.' };
+  }
+  return {
+    title: 'Scanned at the booth',
+    body: 'This one is recorded by a volunteer. Show them the pass on your My Event page.',
+  };
+}
+
 /**
  * Opened when an attendee points their phone camera at a booth's station QR.
  * Uses the My Event link remembered on this phone to know who they are.
@@ -42,7 +62,10 @@ export default function StationPage() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{station.name}</h1>
 
           {!station.open ? (
-            <p className="mt-4 text-sm text-slate-600">This station is not taking scans right now. Ask a volunteer at the booth.</p>
+            <div className="mt-5 rounded-xl bg-amber-50 p-4 text-amber-950 ring-2 ring-amber-300" role="status">
+              <p className="text-base font-semibold">{closedCopy(station).title}</p>
+              <p className="mt-1 text-sm">{closedCopy(station).body}</p>
+            </div>
           ) : !token ? (
             <div className="mt-4 space-y-3 text-sm text-slate-600">
               <p>Open your <strong>My Event</strong> link on this phone first, then scan this code again.</p>

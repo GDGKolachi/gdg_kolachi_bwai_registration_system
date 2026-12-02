@@ -54,7 +54,10 @@ export interface QrActionRules {
   window_end: string | null;
   /** Admin roles allowed to scan this action. */
   scanner_roles: string[];
-  /** The registration must already be checked in. */
+  /**
+   * The registration must already be checked in. Always true except for
+   * check-in itself: checking in is what unlocks the other actions.
+   */
   require_checked_in: boolean;
   /** Other actions of the same event that must have been completed first. */
   prerequisites: QrActionPrerequisite[];
@@ -77,8 +80,7 @@ export function defaultRules(type: QrActionType): QrActionRules {
     window_start: null,
     window_end: null,
     scanner_roles: [...ADMIN_ROLES],
-    // Collecting swag or a meal presumes the person is inside.
-    require_checked_in: type === 'swag' || type === 'meal',
+    require_checked_in: type !== 'check_in',
     prerequisites: [],
     self_scan: false,
   };

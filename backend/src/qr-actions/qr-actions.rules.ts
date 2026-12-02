@@ -96,10 +96,8 @@ export function normalizeRules(
       r.scanner_roles === undefined
         ? d.scanner_roles
         : subsetOf(r.scanner_roles, ADMIN_ROLES, 'scanner_roles'),
-    require_checked_in:
-      r.require_checked_in === undefined
-        ? d.require_checked_in
-        : r.require_checked_in === true,
+    // Check-in unlocks everything else at the event, so this is fixed by type.
+    require_checked_in: d.require_checked_in,
     prerequisites: [],
     self_scan: r.self_scan === undefined ? d.self_scan : r.self_scan === true,
   };
@@ -115,9 +113,6 @@ export function normalizeRules(
     bad(
       'Check-in cannot be self-scanned: someone has to see the person at the door',
     );
-  }
-  if (type === 'check_in' && rules.require_checked_in) {
-    bad('A check-in action cannot require being checked in already');
   }
 
   const prereqs = r.prerequisites ?? [];
@@ -163,12 +158,20 @@ export function parsePass(qrData: string): string | null {
   }
 }
 
+/** Shown to volunteers and attendees alike, so plain words. */
+const STATE_REASON: Record<Exclude<QrActionState, 'active'>, string> = {
+  draft: 'This activity has not opened yet',
+  paused: 'This activity is paused for now. Try again in a few minutes',
+  archived: 'This activity has ended',
+};
+
 /** Scanner role used when attendees scan a station QR themselves. */
 export const ATTENDEE_SCANNER = 'attendee';
 
 export interface ScanContext {
   action: {
     event_id: string;
+    type: QrActionType;
     state: QrActionState;
     rules: QrActionRules;
   };
@@ -211,7 +214,7 @@ export function evaluateScan(ctx: ScanContext): ScanDecision {
   if (reg.event_id !== action.event_id) {
     return reject('Pass is for a different event');
   }
-  if (action.state !== 'active') return reject(`Action is ${action.state}`);
+  if (action.state !== 'active') return reject(STATE_REASON[action.state]);
   if (rules.window_start && now < new Date(rules.window_start)) {
     return reject('Action has not opened yet');
   }
@@ -227,8 +230,9 @@ export function evaluateScan(ctx: ScanContext): ScanDecision {
   if (!rules.allowed_statuses.includes(reg.status)) {
     return reject(`Registration is ${reg.status}`);
   }
-  if (rules.require_checked_in && !reg.checked_in) {
-    return reject('Not checked in yet');
+  // Check-in is the scan that unlocks every other action at the event.
+  if (action.type !== 'check_in' && !reg.checked_in) {
+    return reject('Not checked in yet. Check in at the entrance first');
   }
   for (const p of rules.prerequisites) {
     const have = ctx.prerequisiteCounts[p.action_id] ?? 0;

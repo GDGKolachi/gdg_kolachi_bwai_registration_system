@@ -91,6 +91,15 @@ export default function AttendeeProfile() {
   const [typeFilter, setTypeFilter] = useState('all');
   const [showViews, setShowViews] = useState(false);
   const { data: views } = useProfileViews(id, isSuper && showViews);
+  // null until someone toggles: then only the most recent event starts open.
+  const [openIds, setOpenIds] = useState(null);
+  const isOpen = (eventId) => (openIds ? openIds.has(eventId) : p?.events[0]?.event.id === eventId);
+  const toggle = (eventId) => {
+    const next = new Set(openIds ?? (p?.events[0] ? [p.events[0].event.id] : []));
+    if (next.has(eventId)) next.delete(eventId);
+    else next.add(eventId);
+    setOpenIds(next);
+  };
 
   const types = useMemo(() => {
     const seen = new Map();
@@ -265,8 +274,16 @@ export default function AttendeeProfile() {
               </button>
             ))}
           </div>
+          {events.length > 1 && (
+            <div className="mb-2 flex justify-end gap-3 text-xs font-semibold">
+              <button type="button" className="text-gdg-blue hover:underline" onClick={() => setOpenIds(new Set(p.events.map((e) => e.event.id)))}>Expand all</button>
+              <button type="button" className="text-gdg-blue hover:underline" onClick={() => setOpenIds(new Set())}>Collapse all</button>
+            </div>
+          )}
           <div className="space-y-4">
-            {events.map((e) => <EventHistoryCard key={e.event.id} entry={e} />)}
+            {events.map((e) => (
+              <EventHistoryCard key={e.event.id} entry={e} open={isOpen(e.event.id)} onToggle={() => toggle(e.event.id)} />
+            ))}
             {events.length === 0 && <div className="ui-card p-8 text-center text-sm text-slate-500">No events.</div>}
           </div>
         </main>

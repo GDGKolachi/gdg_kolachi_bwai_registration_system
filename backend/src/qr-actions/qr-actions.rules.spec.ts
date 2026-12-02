@@ -17,7 +17,8 @@ describe('normalizeRules', () => {
   it('fills defaults for an empty rule set', () => {
     expect(normalizeRules('booth', undefined)).toEqual(defaultRules('booth'));
     expect(normalizeRules('swag', {}).require_checked_in).toBe(true);
-    expect(normalizeRules('session', {}).require_checked_in).toBe(false);
+    expect(normalizeRules('session', {}).require_checked_in).toBe(true);
+    expect(normalizeRules('check_in', {}).require_checked_in).toBe(false);
   });
 
   it('keeps valid values and normalises dates to ISO', () => {
@@ -68,13 +69,20 @@ describe('normalizeRules', () => {
     expect(() => normalizeRules('booth', input as any)).toThrow(message);
   });
 
-  it('stops an action requiring itself, and check-in requiring check-in', () => {
+  it('stops an action requiring itself', () => {
     expect(() =>
       normalizeRules('booth', { prerequisites: [{ action_id: SELF }] }, SELF),
     ).toThrow('cannot require itself');
-    expect(() =>
-      normalizeRules('check_in', { require_checked_in: true }),
-    ).toThrow('cannot require being checked in');
+  });
+
+  it('fixes the check-in requirement by type, whatever the form sends', () => {
+    expect(
+      normalizeRules('booth', { require_checked_in: false }).require_checked_in,
+    ).toBe(true);
+    expect(
+      normalizeRules('check_in', { require_checked_in: true })
+        .require_checked_in,
+    ).toBe(false);
   });
 });
 
@@ -104,7 +112,7 @@ describe('evaluateScan', () => {
     ...over,
   });
   const ctx = (over: Partial<ScanContext> = {}): ScanContext => ({
-    action: { event_id: EVENT, state: 'active', rules: rules() },
+    action: { event_id: EVENT, type: 'booth', state: 'active', rules: rules() },
     registration: {
       event_id: EVENT,
       status: 'confirmed',
@@ -119,7 +127,14 @@ describe('evaluateScan', () => {
     ...over,
   });
   const withRules = (over: Partial<QrActionRules>) =>
-    ctx({ action: { event_id: EVENT, state: 'active', rules: rules(over) } });
+    ctx({
+      action: {
+        event_id: EVENT,
+        type: 'booth',
+        state: 'active',
+        rules: rules(over),
+      },
+    });
 
   it('accepts a valid scan', () => {
     expect(evaluateScan(ctx())).toEqual({ result: 'accepted', reason: null });
@@ -152,13 +167,27 @@ describe('evaluateScan', () => {
     ],
     [
       'paused',
-      { action: { event_id: EVENT, state: 'paused', rules: rules() } },
-      'Action is paused',
+      {
+        action: {
+          event_id: EVENT,
+          type: 'booth',
+          state: 'paused',
+          rules: rules(),
+        },
+      },
+      'paused for now',
     ],
     [
       'draft',
-      { action: { event_id: EVENT, state: 'draft', rules: rules() } },
-      'Action is draft',
+      {
+        action: {
+          event_id: EVENT,
+          type: 'booth',
+          state: 'draft',
+          rules: rules(),
+        },
+      },
+      'has not opened yet',
     ],
     [
       'status',
@@ -187,15 +216,17 @@ describe('evaluateScan', () => {
     ).toBe('Action has closed');
   });
 
-  it('enforces scanner roles and check-in requirement', () => {
+  it('enforces scanner roles, and check-in before anything else', () => {
     expect(
       evaluateScan(withRules({ scanner_roles: ['organizer'] })).reason,
     ).toBe('Your role cannot scan this action');
     const notIn = ctx({
       action: {
         event_id: EVENT,
+        type: 'booth' as const,
         state: 'active',
-        rules: rules({ require_checked_in: true }),
+        // Even an action saved before the rule became fixed.
+        rules: rules({ require_checked_in: false }),
       },
       registration: {
         event_id: EVENT,
@@ -204,13 +235,23 @@ describe('evaluateScan', () => {
         deleted: false,
       },
     });
-    expect(evaluateScan(notIn).reason).toBe('Not checked in yet');
+    expect(evaluateScan(notIn).reason).toBe(
+      'Not checked in yet. Check in at the entrance first',
+    );
+    // The check-in action itself is what checks people in.
+    expect(
+      evaluateScan({
+        ...notIn,
+        action: { ...notIn.action, type: 'check_in' },
+      }).result,
+    ).toBe('accepted');
   });
 
   it('needs prerequisites completed the required number of times', () => {
     const base = {
       action: {
         event_id: EVENT,
+        type: 'booth' as const,
         state: 'active' as const,
         rules: rules({ prerequisites: [{ action_id: PREREQ, min_count: 4 }] }),
       },
@@ -236,6 +277,7 @@ describe('evaluateScan', () => {
         ctx({
           action: {
             event_id: EVENT,
+            type: 'booth' as const,
             state: 'active',
             rules: rules({ max_per_attendee: 3 }),
           },
@@ -248,6 +290,7 @@ describe('evaluateScan', () => {
         ctx({
           action: {
             event_id: EVENT,
+            type: 'booth' as const,
             state: 'active',
             rules: rules({ max_per_attendee: 0 }),
           },
@@ -261,6 +304,7 @@ describe('evaluateScan', () => {
     const full = {
       action: {
         event_id: EVENT,
+        type: 'booth' as const,
         state: 'active' as const,
         rules: rules({ capacity: 10 }),
       },

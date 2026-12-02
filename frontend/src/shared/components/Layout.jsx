@@ -1,8 +1,10 @@
 import { Outlet, Link } from 'react-router-dom';
+import { myEventPath, useMyRegistrations } from '../../features/my-event/use-my-registrations';
 import BrandLogo from './BrandLogo';
 import { BRAND_NAME, BRAND_SERIES, BRAND_KICKER_PUBLIC, BRAND_FOOTER_LINE } from '../constants/branding';
 
 export default function Layout() {
+  const { token } = useMyRegistrations();
   return (
     <div className="public-shell flex min-h-screen min-h-dvh flex-col">
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/85 shadow-sm shadow-slate-200/30 backdrop-blur-md">
@@ -28,6 +30,12 @@ export default function Layout() {
               className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-gdg-blue"
             >
               Events
+            </Link>
+            <Link
+              to={myEventPath(token)}
+              className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-gdg-blue"
+            >
+              My Event
             </Link>
             <Link
               to="/my-team"

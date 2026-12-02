@@ -37,7 +37,11 @@ function useInvalidating(mutationFn) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['qr-actions'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['qr-actions'] });
+      // Voids and scans change what attendee profiles show.
+      qc.invalidateQueries({ queryKey: ['attendees'] });
+    },
   });
 }
 
