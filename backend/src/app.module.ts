@@ -28,6 +28,7 @@ import { AssessmentResponse } from './entities/assessment-response.entity';
 import { ActivityLog } from './entities/activity-log.entity';
 import { ActivityModule } from './activity/activity.module';
 import { QrActionsModule } from './qr-actions/qr-actions.module';
+import { ProfilesModule } from './profiles/profiles.module';
 import { QrAction } from './entities/qr-action.entity';
 import { CreditRedemption } from './entities/credit-redemption.entity';
 import { EmailTemplate } from './entities/email-template.entity';
@@ -83,6 +84,7 @@ import { EmailSetting } from './entities/email-setting.entity';
     OnlineModule,
     ActivityModule,
     QrActionsModule,
+    ProfilesModule,
   ],
   providers: [
     {
