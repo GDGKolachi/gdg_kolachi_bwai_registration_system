@@ -43,6 +43,7 @@ export function defaultRules(type) {
     scanner_roles: [...ALL_ROLES],
     require_checked_in: type === 'swag' || type === 'meal',
     prerequisites: [],
+    self_scan: false,
   };
 }
 

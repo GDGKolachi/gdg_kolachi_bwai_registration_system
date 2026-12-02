@@ -5,6 +5,7 @@ import { useCurrentUser } from '../../auth/use-current-user';
 import { ROLES } from '../../auth/roles';
 import { linkedinUrl, githubUrl } from '../../../../shared/utils/profileUrl';
 import { useAddNote, useAttendeeProfile, useProfileViews, useSetMembership } from '../attendees-repository';
+import { attendeesApi } from '../attendees-api';
 import { POOL_STATE_LABELS, POOL_STATE_STYLES, percent, shortDate, timeOf } from '../attendees-labels';
 import EventHistoryCard from '../components/event-history-card';
 import PoolDecisionModal from '../components/pool-decision-modal';
@@ -19,6 +20,30 @@ function Stat({ value, label, hint }) {
     <div className="rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-100" title={hint}>
       <div className="text-xl font-bold tabular-nums text-slate-900">{value}</div>
       <div className="text-xs text-slate-500">{label}</div>
+    </div>
+  );
+}
+
+/** Copies the attendee's personal My Event link, e.g. to send over WhatsApp. */
+function MyEventLinkButton({ attendeeId }) {
+  const [link, setLink] = useState('');
+  const copy = async () => {
+    try {
+      const { url } = await attendeesApi.myEventLink(attendeeId);
+      setLink(url);
+      await navigator.clipboard.writeText(url);
+      toast.success('My Event link copied');
+    } catch (err) {
+      if (!link) toast.error(errorText(err, 'Could not get the link'));
+    }
+  };
+  return (
+    <div className="mt-3">
+      <button type="button" className="ui-btn-secondary w-full" onClick={copy}>Copy My Event link</button>
+      {link && (
+        <input readOnly aria-label="My Event link" className="ui-input mt-2 text-xs" value={link} onFocus={(e) => e.target.select()} />
+      )}
+      <p className="mt-1 text-xs text-slate-400">Personal to them: shows their passes and history. Share only with this attendee.</p>
     </div>
   );
 }
@@ -125,6 +150,7 @@ export default function AttendeeProfile() {
               {a.linkedin && <a href={linkedinUrl(a.linkedin)} target="_blank" rel="noreferrer" className="text-gdg-blue">LinkedIn</a>}
               {a.github && <a href={githubUrl(a.github)} target="_blank" rel="noreferrer" className="text-gdg-blue">GitHub</a>}
             </div>
+            <MyEventLinkButton attendeeId={a.id} />
 
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Stat value={s.events_registered} label="Events registered" />

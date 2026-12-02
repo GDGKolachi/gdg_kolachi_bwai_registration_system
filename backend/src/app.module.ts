@@ -29,6 +29,7 @@ import { ActivityLog } from './entities/activity-log.entity';
 import { ActivityModule } from './activity/activity.module';
 import { QrActionsModule } from './qr-actions/qr-actions.module';
 import { ProfilesModule } from './profiles/profiles.module';
+import { MeModule } from './me/me.module';
 import { QrAction } from './entities/qr-action.entity';
 import { CreditRedemption } from './entities/credit-redemption.entity';
 import { EmailTemplate } from './entities/email-template.entity';
@@ -85,6 +86,7 @@ import { EmailSetting } from './entities/email-setting.entity';
     ActivityModule,
     QrActionsModule,
     ProfilesModule,
+    MeModule,
   ],
   providers: [
     {

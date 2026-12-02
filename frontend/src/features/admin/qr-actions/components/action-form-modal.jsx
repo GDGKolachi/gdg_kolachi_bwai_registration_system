@@ -46,7 +46,9 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
       ...f,
       type,
       // A fresh action picks up the new type's defaults; an existing one keeps its rules.
-      rules: action ? f.rules : defaultRules(type),
+      rules: action
+        ? { ...f.rules, self_scan: type === 'check_in' ? false : f.rules.self_scan }
+        : defaultRules(type),
     }));
 
   const prereqs = form.rules.prerequisites ?? [];
@@ -185,6 +187,19 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
               <input type="checkbox" checked={!!form.rules.require_checked_in}
                 onChange={(e) => setRule('require_checked_in', e.target.checked)} />
               Must be checked in first
+            </label>
+          )}
+
+          {form.type !== 'check_in' && (
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="mt-0.5" checked={!!form.rules.self_scan}
+                onChange={(e) => setRule('self_scan', e.target.checked)} />
+              <span>
+                Attendees can self-scan
+                <span className="block text-xs text-slate-500">
+                  Print the station QR (in the action&apos;s details) at the booth. Attendees scan it from their My Event page.
+                </span>
+              </span>
             </label>
           )}
 
