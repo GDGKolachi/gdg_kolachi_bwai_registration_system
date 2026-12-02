@@ -9,6 +9,7 @@ import { PERMISSIONS, PERMISSION_LABELS } from '../../auth/permissions';
 import AccessForm from '../components/access-form';
 import { formFrom, payloadFrom } from '../access-form-state';
 
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const when = (iso) =>
   iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 
@@ -211,14 +212,14 @@ export default function UsersManagement() {
                   </td>
                   <td className="text-xs text-slate-600">
                     <button type="button" className="text-left hover:text-gdg-blue" onClick={() => setWatching(u)}>
-                      <span className="tabular-nums">{u.scans}</span> scans · <span className="tabular-nums">{u.checkins}</span> check-ins
+                      {plural(u.scans, 'scan')} · {plural(u.checkins, 'check-in')}
                       <br />
-                      <span className="tabular-nums">{u.notes}</span> notes · <span className="tabular-nums">{u.recommendations}</span> recommended
+                      {plural(u.notes, 'note')} · {u.recommendations} recommended
                     </button>
                   </td>
                   <td className="text-xs text-slate-600">
-                    <div>Signed in {when(u.last_login_at)}</div>
-                    <div className="text-slate-400">Last action {when(u.last_action_at)}</div>
+                    <div>{u.last_login_at ? `Signed in ${when(u.last_login_at)}` : 'Never signed in'}</div>
+                    {u.last_action_at && <div className="text-slate-400">Last action {when(u.last_action_at)}</div>}
                   </td>
                   <td>
                     <div className="flex flex-wrap gap-2">

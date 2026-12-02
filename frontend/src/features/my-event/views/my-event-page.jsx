@@ -5,6 +5,8 @@ import { myEventApi, rememberToken } from '../my-event-api';
 import BoothScanner from '../components/booth-scanner';
 import MyEventRequest from './my-event-request';
 import { OUTCOME_TEXT } from '../use-my-registrations';
+import { AgendaTab, TabBar, TodayTab, UpdatesTab } from '../components/event-day-tabs';
+import { focusEvent, markUpdatesSeen, unreadCount, useEventClock } from '../event-day';
 
 const OUTCOME_STYLE = {
   attended: 'bg-emerald-50 text-emerald-900 ring-emerald-200',
@@ -87,59 +89,24 @@ function History({ entry }) {
   );
 }
 
-/** The attendee's own page, opened from the personal link in their email. */
-export default function MyEventPage() {
-  const { token } = useParams();
-  const [scanning, setScanning] = useState(false);
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['my-event', token],
-    queryFn: () => myEventApi.get(token),
-    retry: false,
-  });
-
-  useEffect(() => { if (data) rememberToken(token); }, [data, token]);
-
-  if (isLoading) return <div className="mx-auto max-w-md py-16 text-center text-sm text-slate-500">Loading your events…</div>;
-  if (error) return <MyEventRequest expired={error.response?.status === 404} />;
-
-  const passes = data.events.filter((e) => e.pass);
-  const past = data.events.filter((e) => !e.pass);
-  const first = data.attendee.name.split(/\s+/)[0];
-
+/** Lifetime totals and every event's history. */
+function MeSection({ data, passes, past }) {
   return (
-    <div className="mx-auto w-full max-w-2xl px-1 py-4 sm:py-8">
-      <header className="mb-6 px-1">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Hi {first} 👋</h1>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {[
-            [data.totals.attended, 'events attended'],
-            [data.totals.activities, 'activities'],
-            [data.totals.points, 'points'],
-          ].map(([n, label]) => (
-            <div key={label} className="rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
-              <div className="text-xl font-bold tabular-nums text-slate-900">{n}</div>
-              <div className="text-xs text-slate-500">{label}</div>
-            </div>
-          ))}
-        </div>
-      </header>
-
-      {passes.length > 0 && (
-        <section className="mb-8">
-          <div className="mb-3 flex items-center justify-between gap-3 px-1">
-            <h2 className="text-sm font-semibold text-slate-800">Your passes</h2>
-            <button type="button" className="ui-btn-secondary" onClick={() => setScanning(true)}>Scan a booth code</button>
+    <>
+      <div className="mb-5 grid grid-cols-3 gap-2">
+        {[
+          [data.totals.attended, 'events attended'],
+          [data.totals.activities, 'activities'],
+          [data.totals.points, 'points'],
+        ].map(([n, label]) => (
+          <div key={label} className="rounded-xl bg-white px-3 py-2 ring-1 ring-slate-200">
+            <div className="text-xl font-bold tabular-nums text-slate-900">{n}</div>
+            <div className="text-xs text-slate-500">{label}</div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {passes.map((e) => <Pass key={e.event.id} entry={e} />)}
-          </div>
-        </section>
-      )}
-
+        ))}
+      </div>
       <section>
-        <h2 className="mb-3 px-1 text-sm font-semibold text-slate-800">
-          {passes.length > 0 ? 'Your history' : 'Your events'}
-        </h2>
+        <h2 className="mb-3 px-1 text-sm font-semibold text-slate-800">{passes.length > 0 ? 'Your history' : 'Your events'}</h2>
         <div className="space-y-3">
           {[...passes.filter((e) => e.history.length > 0), ...past].map((e) => <History key={e.event.id} entry={e} />)}
           {data.events.length === 0 && (
@@ -149,11 +116,87 @@ export default function MyEventPage() {
           )}
         </div>
       </section>
+    </>
+  );
+}
 
-      <p className="mt-8 px-1 text-xs text-slate-400">
-        This page is personal. Anyone with the link can see your passes, so please do not share it. It works for {data.link_valid_days} days;
-        you can always <Link to="/me" className="underline">ask for a new link</Link>.
-      </p>
+/**
+ * The attendee's own page, opened from the personal link in their email. With
+ * a pass for today or later it becomes an event-day app: Today (now, next,
+ * deadline, news), Agenda, Pass, Updates and Me. It refreshes every minute.
+ */
+export default function MyEventPage() {
+  const { token } = useParams();
+  const [scanning, setScanning] = useState(false);
+  const [tab, setTab] = useState('today');
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['my-event', token],
+    queryFn: () => myEventApi.get(token),
+    retry: false,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const focus = data ? focusEvent(data.events) : null;
+  const { now, preview } = useEventClock(focus?.event.date, data?.utc_offset);
+
+  useEffect(() => { if (data) rememberToken(token); }, [data, token]);
+  useEffect(() => { if (tab === 'updates' && focus) markUpdatesSeen(focus.event.id); }, [tab, focus, data]);
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab]);
+
+  if (isLoading) return <div className="mx-auto max-w-md py-16 text-center text-sm text-slate-500">Loading your events…</div>;
+  if (error) return <MyEventRequest expired={error.response?.status === 404} />;
+
+  const passes = data.events.filter((e) => e.pass);
+  const past = data.events.filter((e) => !e.pass);
+  const first = data.attendee.name.split(/\s+/)[0];
+  const footer = (
+    <p className="mt-8 px-1 text-xs text-slate-400">
+      This page is personal. Anyone with the link can see your passes, so please do not share it. It works for {data.link_valid_days} days;
+      you can always <Link to="/me" className="underline">ask for a new link</Link>.
+    </p>
+  );
+
+  if (!focus) {
+    return (
+      <div className="mx-auto w-full max-w-2xl px-1 py-4 sm:py-8">
+        <h1 className="mb-4 px-1 text-2xl font-bold tracking-tight text-slate-900">Hi {first} 👋</h1>
+        <MeSection data={data} passes={passes} past={past} />
+        {footer}
+      </div>
+    );
+  }
+
+  const unread = tab === 'updates' ? 0 : unreadCount(focus.event.id, focus.announcements);
+
+  return (
+    <div className="mx-auto w-full max-w-2xl px-1 pb-24 pt-4 sm:pb-8 sm:pt-8">
+      <header className="mb-4 flex items-center justify-between gap-3 px-1">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Hi {first} 👋</h1>
+        <button type="button" className="ui-btn-secondary !px-3 !py-1.5 text-xs" onClick={() => setScanning(true)}>Scan a booth</button>
+      </header>
+      {preview && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 ring-1 ring-amber-200">
+          Preview: showing the page as it looks at {preview} on the event day.
+        </p>
+      )}
+
+      <TabBar tab={tab} onChange={setTab} unread={unread} />
+
+      {tab === 'today' && <TodayTab entry={focus} now={now} onOpen={setTab} />}
+      {tab === 'agenda' && <AgendaTab entry={focus} now={now} />}
+      {tab === 'updates' && <UpdatesTab entry={focus} />}
+      {tab === 'pass' && (
+        <div className="space-y-4">
+          {passes.map((e) => <Pass key={e.event.id} entry={e} />)}
+          <button type="button" className="ui-btn-primary w-full py-3" onClick={() => setScanning(true)}>Scan a booth code</button>
+        </div>
+      )}
+      {tab === 'me' && (
+        <>
+          <MeSection data={data} passes={passes} past={past} />
+          {footer}
+        </>
+      )}
 
       {scanning && <BoothScanner token={token} onRecorded={refetch} onClose={() => setScanning(false)} />}
     </div>
