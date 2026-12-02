@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   STATUS_COLORS,
@@ -764,6 +765,14 @@ export default function RegistrationDetailDrawer({
                 {teamLabel ? `${teamLabel} · ` : ''}
                 {a.university_org || 'No organization'}
               </p>
+              {r.attendee_id && (
+                <Link
+                  to={`/admin/attendees/${r.attendee_id}`}
+                  className="mt-1 inline-block text-xs font-semibold text-gdg-blue hover:underline"
+                >
+                  View attendee profile across all events →
+                </Link>
+              )}
             </div>
             <button
               type="button"

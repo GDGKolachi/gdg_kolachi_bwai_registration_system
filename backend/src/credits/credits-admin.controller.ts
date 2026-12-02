@@ -71,8 +71,8 @@ export class CreditsAdminController {
 
   @Roles(...ORGANIZER_ROLES)
   @Delete('registrations/:id/confirm')
-  unconfirm(@Param('id', ParseUUIDPipe) id: string) {
-    return this.credits.unconfirm(id);
+  unconfirm(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.credits.unconfirm(id, req.user?.id);
   }
 
   @Roles(...ORGANIZER_ROLES)
