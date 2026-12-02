@@ -229,6 +229,10 @@ export class MeService {
       type: row.type,
       event_title: row.event_title,
       open: row.state === 'active' && row.rules?.self_scan === true,
+      // Lets the page say why it is closed: paused, not open yet, ended, or
+      // scanned by a volunteer instead.
+      state: row.state,
+      self_scan: row.rules?.self_scan === true,
     };
   }
 

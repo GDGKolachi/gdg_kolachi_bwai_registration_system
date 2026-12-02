@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { myEventApi, rememberToken } from '../my-event-api';
 import BoothScanner from '../components/booth-scanner';
 import MyEventRequest from './my-event-request';
+import { OUTCOME_TEXT } from '../use-my-registrations';
 
 const OUTCOME_STYLE = {
   attended: 'bg-emerald-50 text-emerald-900 ring-emerald-200',
@@ -13,17 +14,6 @@ const OUTCOME_STYLE = {
   spot_released: 'bg-slate-100 text-slate-600 ring-slate-200',
   waitlisted: 'bg-slate-100 text-slate-600 ring-slate-200',
   not_selected: 'bg-slate-100 text-slate-600 ring-slate-200',
-};
-
-/** Softer wording than the organizer view: this is the attendee reading about themselves. */
-const OUTCOME_TEXT = {
-  attended: 'Attended',
-  upcoming: 'You have a seat',
-  applied: 'Application received',
-  no_show: 'Missed',
-  spot_released: 'Spot released',
-  waitlisted: 'Not selected',
-  not_selected: 'Not selected',
 };
 
 const dateText = (date) => {

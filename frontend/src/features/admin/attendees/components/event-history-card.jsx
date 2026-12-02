@@ -33,11 +33,25 @@ function steps(e) {
 
 const VISIBLE = 6;
 
-/** One event in an attendee's history: what happened there and nowhere else. */
-export default function EventHistoryCard({ entry }) {
+/** Accepted (not voided) actions and their points at this one event. */
+function eventTotals(actions = []) {
+  return actions.reduce(
+    (t, a) => ({ activities: t.activities + (a.count ?? 1), points: t.points + (a.points ?? 0) }),
+    { activities: 0, points: 0 },
+  );
+}
+
+/**
+ * One event in an attendee's history: what happened there and nowhere else.
+ * The header always shows the outcome and that event's activities and points;
+ * the body (steps, actions, timeline) folds away.
+ */
+export default function EventHistoryCard({ entry, open, onToggle }) {
   const [showAll, setShowAll] = useState(false);
   const { event, registration: r, outcome, team, assessment, credits, actions, timeline } = entry;
   const shown = showAll ? timeline : timeline.slice(-VISIBLE);
+  const totals = eventTotals(actions);
+  const bodyId = `event-${event.id}-body`;
 
   const facts = [
     r?.registration_mode === 'team' ? (r.is_captain ? 'Team captain' : 'Team member') : null,
@@ -50,17 +64,31 @@ export default function EventHistoryCard({ entry }) {
 
   return (
     <article className="ui-card overflow-hidden">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-3">
-        <div className="min-w-0">
-          <h3 className="font-semibold text-slate-900">{event.title}</h3>
-          <p className="text-xs text-slate-500">
-            {[event.type, shortDate(event.date), event.is_online ? 'Online' : event.venue].filter(Boolean).join(' · ')}
-          </p>
-        </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${OUTCOME_STYLES[outcome.key] ?? OUTCOME_STYLES.applied}`}>
-          {outcome.label}
-        </span>
-      </header>
+      <h3>
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={bodyId}
+          className={`flex w-full flex-wrap items-start justify-between gap-3 bg-slate-50/70 px-4 py-3 text-left hover:bg-slate-100/70 ${open ? 'border-b border-slate-100' : ''}`}>
+          <span className="flex min-w-0 items-start gap-2">
+            <span aria-hidden className={`mt-0.5 text-xs text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>
+            <span className="min-w-0">
+              <span className="block font-semibold text-slate-900">{event.title}</span>
+              <span className="block text-xs font-normal text-slate-500">
+                {[event.type, shortDate(event.date), event.is_online ? 'Online' : event.venue].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          </span>
+          <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700 ring-1 ring-slate-200">
+              {totals.activities} {totals.activities === 1 ? 'activity' : 'activities'} · {totals.points} pts
+            </span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${OUTCOME_STYLES[outcome.key] ?? OUTCOME_STYLES.applied}`}>
+              {outcome.label}
+            </span>
+          </span>
+        </button>
+      </h3>
+
+      {open && (
+      <div id={bodyId}>
 
       {r && (
         <ol className="flex flex-wrap gap-1.5 px-4 pt-3 text-xs" aria-label="Registration steps">
@@ -114,6 +142,8 @@ export default function EventHistoryCard({ entry }) {
         </ol>
       ) : (
         <p className="px-4 py-3 text-sm text-slate-500">No recorded activity.</p>
+      )}
+      </div>
       )}
     </article>
   );

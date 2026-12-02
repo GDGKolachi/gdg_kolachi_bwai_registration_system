@@ -919,6 +919,38 @@ export class AdminService {
     return { ...saved, credits };
   }
 
+  /**
+   * Reverses a QR check-in after an organizer voided the scan: no longer
+   * checked in, and "attended" goes back to the seat they held. Credits
+   * already emailed are left alone.
+   */
+  async undoCheckinFromVoid(registrationId: string, adminId?: string) {
+    const registration = await this.registrationRepo.findOne({
+      where: { id: registrationId },
+    });
+    if (!registration) throw new NotFoundException('Registration not found');
+    if (!registration.checked_in && registration.status !== 'attended')
+      return registration;
+
+    const previousStatus = registration.status;
+    registration.checked_in = false;
+    registration.checked_in_at = null;
+    if (registration.status === 'attended') registration.status = 'confirmed';
+    const saved = await this.registrationRepo.save(registration);
+
+    await this.recordStatusChange(saved, previousStatus, adminId);
+    await this.activity.record({
+      attendeeId: saved.attendee_id,
+      eventId: saved.event_id,
+      registrationId: saved.id,
+      kind: ACTIVITY_KIND.CHECKIN_UNDONE,
+      source: ACTIVITY_SOURCE.ADMIN_PANEL,
+      metadata: { via: 'scan_voided' },
+      ...this.adminActor(adminId),
+    });
+    return saved;
+  }
+
   async getCheckinStats(eventId: string) {
     const total = await this.registrationRepo.count({
       where: { event_id: eventId, checked_in: true, deleted_at: IsNull() },

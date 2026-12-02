@@ -20,7 +20,6 @@ function ruleSummary(a) {
   const r = a.rules;
   const parts = [r.max_per_attendee === 0 ? 'No per-person limit' : `${r.max_per_attendee}× per person`];
   if (r.capacity) parts.push(`${r.capacity} total`);
-  if (r.require_checked_in) parts.push('after check-in');
   if (r.prerequisites?.length) parts.push(`${r.prerequisites.length} prerequisite${r.prerequisites.length > 1 ? 's' : ''}`);
   if (r.window_start || r.window_end) parts.push('time window');
   return parts.join(' · ');

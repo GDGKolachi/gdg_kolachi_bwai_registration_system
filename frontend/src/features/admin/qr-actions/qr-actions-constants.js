@@ -41,7 +41,8 @@ export function defaultRules(type) {
     window_start: null,
     window_end: null,
     scanner_roles: [...ALL_ROLES],
-    require_checked_in: type === 'swag' || type === 'meal',
+    // Fixed by type on the server: check-in unlocks every other action.
+    require_checked_in: type !== 'check_in',
     prerequisites: [],
     self_scan: false,
   };

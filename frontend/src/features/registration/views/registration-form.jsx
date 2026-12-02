@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useMyRegistrations } from '../../my-event/use-my-registrations';
+import AlreadyRegistered from '../../my-event/components/already-registered';
 import toast from 'react-hot-toast';
 import { useEventById } from '../../events/event-repository';
 import { isRegistrationOpen } from '../../events/event-service';
@@ -23,6 +25,7 @@ export default function RegistrationForm() {
   const navigate = useNavigate();
   const { data: event, isLoading: eventLoading } = useEventById(eventId);
   const registerMutation = useRegister();
+  const mine = useMyRegistrations();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -120,6 +123,16 @@ export default function RegistrationForm() {
     return (
       <div className="ui-card border-rose-200/80 bg-rose-50/50 px-5 py-4 text-sm font-medium text-rose-800">
         Event not found.
+      </div>
+    );
+  }
+
+  const registered = mine.entryFor(event.id);
+  if (registered) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <Link to={`/events/${eventId}`} className="ui-link-back">← Back to {event.title}</Link>
+        <AlreadyRegistered entry={registered} name={mine.name} token={mine.token} />
       </div>
     );
   }

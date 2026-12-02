@@ -183,11 +183,9 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
           </fieldset>
 
           {form.type !== 'check_in' && (
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={!!form.rules.require_checked_in}
-                onChange={(e) => setRule('require_checked_in', e.target.checked)} />
-              Must be checked in first
-            </label>
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
+              Only works after the attendee is checked in. Check-in at the entrance unlocks every other action.
+            </p>
           )}
 
           {form.type !== 'check_in' && (

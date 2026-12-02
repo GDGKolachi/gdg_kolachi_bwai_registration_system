@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { myEventPath, useMyRegistrations } from '../../my-event/use-my-registrations';
 import { getStatusLabel, isRegistrationOpen } from '../event-service';
 
 function stripMarkdown(text) {
@@ -33,7 +34,9 @@ const typeColors = {
 };
 
 export default function EventCard({ event }) {
-  const canRegister = isRegistrationOpen(event);
+  const mine = useMyRegistrations();
+  const registered = mine.entryFor(event.id);
+  const canRegister = isRegistrationOpen(event) && !registered;
 
   return (
     <div className="group ui-card flex flex-col gap-4 p-6 transition hover:-translate-y-0.5 hover:shadow-md hover:shadow-slate-300/40">
@@ -95,6 +98,14 @@ export default function EventCard({ event }) {
         >
           Details
         </Link>
+        {registered && (
+          <Link
+            to={myEventPath(mine.token)}
+            className="ui-btn-primary flex-1 !py-2 text-center no-underline sm:flex-none"
+          >
+            Registered · view pass
+          </Link>
+        )}
         {canRegister && (
           <Link
             to={`/register/${event.id}`}

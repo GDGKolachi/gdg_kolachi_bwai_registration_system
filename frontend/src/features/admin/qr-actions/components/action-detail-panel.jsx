@@ -10,27 +10,35 @@ const when = (iso) =>
 
 const CHANGE_LABELS = { created: 'Created', edited: 'Edited', state: 'State' };
 
-function VoidForm({ entryId, onDone }) {
+function VoidForm({ entryId, isCheckin, onDone }) {
   const [reason, setReason] = useState('');
   const voidScan = useVoidScan();
   const submit = async (e) => {
     e.preventDefault();
     try {
-      await voidScan.mutateAsync({ entryId, reason });
-      toast.success('Scan voided');
+      const res = await voidScan.mutateAsync({ entryId, reason });
+      const more = res?.also_voided ? ` and ${res.also_voided} later scan${res.also_voided > 1 ? 's' : ''}` : '';
+      toast.success(`Scan${more} voided${res?.checkin_undone ? '; check-in undone' : ''}`);
       onDone();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not void the scan');
     }
   };
   return (
-    <form onSubmit={submit} className="mt-2 flex flex-col gap-2 sm:flex-row">
+    <form onSubmit={submit} className="mt-2">
+      {isCheckin && (
+        <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+          Voiding a check-in also voids this person&apos;s other scans at the event and undoes their check-in.
+        </p>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row">
       <input className="ui-input" required minLength={3} maxLength={500} value={reason}
         onChange={(e) => setReason(e.target.value)} placeholder="Why is this scan wrong?"
         aria-label="Reason for voiding" autoFocus />
       <div className="flex gap-2">
         <button type="submit" className="ui-btn-danger" disabled={voidScan.isPending}>Void</button>
         <button type="button" className="ui-btn-secondary" onClick={onDone}>Cancel</button>
+      </div>
       </div>
     </form>
   );
@@ -114,6 +122,7 @@ export default function ActionDetailPanel({ actionId }) {
                     </div>
                     <div className="text-xs text-slate-500">
                       {when(s.occurred_at)} · v{s.action_version}
+                      {s.actor_type === 'attendee' ? ' · self-scan' : s.scanned_by_name ? ` · by ${s.scanned_by_name}` : ''}
                       {s.reason ? ` · ${s.reason}` : ''}
                     </div>
                   </div>
@@ -129,7 +138,7 @@ export default function ActionDetailPanel({ actionId }) {
                     )}
                   </div>
                 </div>
-                {voiding === s.id && <VoidForm entryId={s.id} onDone={() => setVoiding(null)} />}
+                {voiding === s.id && <VoidForm entryId={s.id} isCheckin={action.type === 'check_in'} onDone={() => setVoiding(null)} />}
               </li>
             ))}
           </ul>
