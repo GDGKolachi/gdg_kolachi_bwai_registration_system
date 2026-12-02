@@ -57,8 +57,8 @@ export class AdminController {
   }
 
   @Post('events/:id/lock-acknowledgements')
-  lockAcknowledgements(@Param('id') id: string) {
-    return this.adminService.lockAcknowledgements(id);
+  lockAcknowledgements(@Param('id') id: string, @Req() req: any) {
+    return this.adminService.lockAcknowledgements(id, req.user?.id);
   }
 
   @Post('events/:id/unlock-acknowledgements')
@@ -174,22 +174,38 @@ export class AdminController {
 
   // Status transitions
   @Patch('registrations/status')
-  updateRegistrationsStatus(@Body('ids') ids: string[], @Body('status') status: string) {
-    return this.adminService.bulkUpdateStatus(ids, status);
+  updateRegistrationsStatus(
+    @Body('ids') ids: string[],
+    @Body('status') status: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.bulkUpdateStatus(ids, status, req.user?.id);
   }
 
   @Patch('registrations/:id/status')
-  updateRegistrationStatus(@Param('id') id: string, @Body('status') status: string) {
-    return this.adminService.updateRegistrationStatus(id, status);
+  updateRegistrationStatus(
+    @Param('id') id: string,
+    @Body('status') status: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.updateRegistrationStatus(id, status, req.user?.id);
   }
 
   @Patch('registrations/bulk-status')
-  bulkUpdateStatus(@Body('ids') ids: string[], @Body('status') status: string) {
-    return this.adminService.bulkUpdateStatus(ids, status);
+  bulkUpdateStatus(
+    @Body('ids') ids: string[],
+    @Body('status') status: string,
+    @Req() req: any,
+  ) {
+    return this.adminService.bulkUpdateStatus(ids, status, req.user?.id);
   }
 
   @Post('registrations/import-status')
-  importCsvStatus(@Body('csv') csv: string, @Body('status') status: string) {
+  importCsvStatus(
+    @Body('csv') csv: string,
+    @Body('status') status: string,
+    @Req() req: any,
+  ) {
     const ids = csv
       .split(/[\r\n,]+/)
       .map((id) => id.replace(/^["'\s]+|["'\s]+$/g, ''))
@@ -197,7 +213,7 @@ export class AdminController {
     if (ids.length === 0) {
       throw new BadRequestException('No valid IDs found in the uploaded CSV');
     }
-    return this.adminService.bulkUpdateStatus(ids, status);
+    return this.adminService.bulkUpdateStatus(ids, status, req.user?.id);
   }
 
   // Send reminder email (entry pass + custom message) to shortlisted/confirmed registrations
@@ -227,10 +243,12 @@ export class AdminController {
     @Body('ids') ids: string[],
     @Body('message') message: string,
     @Body('also_reject') alsoReject: boolean,
+    @Req() req: any,
   ) {
     return this.adminService.sendAcknowledgementExpired(ids, {
       message,
       alsoReject: alsoReject ?? false,
+      adminId: req.user?.id,
     });
   }
 
@@ -239,8 +257,14 @@ export class AdminController {
     @Body('ids') ids: string[],
     @Body('also_reject') alsoReject: boolean,
     @Body('message') message: string,
+    @Req() req: any,
   ) {
-    return this.adminService.sendRejection(ids, alsoReject ?? false, message || '');
+    return this.adminService.sendRejection(
+      ids,
+      alsoReject ?? false,
+      message || '',
+      req.user?.id,
+    );
   }
 
   // QR Scan
@@ -291,8 +315,8 @@ export class AdminController {
 
   @Roles(...CHECKIN_ROLES)
   @Patch('checkin/:id/toggle')
-  toggleCheckin(@Param('id') id: string) {
-    return this.adminService.toggleCheckin(id);
+  toggleCheckin(@Param('id') id: string, @Req() req: any) {
+    return this.adminService.toggleCheckin(id, req.user?.id);
   }
 
   // Soft delete — hides the participant everywhere and frees their seat.
@@ -303,8 +327,8 @@ export class AdminController {
   }
 
   @Post('registrations/:id/restore')
-  restoreRegistration(@Param('id') id: string) {
-    return this.adminService.restoreRegistration(id);
+  restoreRegistration(@Param('id') id: string, @Req() req: any) {
+    return this.adminService.restoreRegistration(id, req.user?.id);
   }
 
   // Users (Admin) CRUD
