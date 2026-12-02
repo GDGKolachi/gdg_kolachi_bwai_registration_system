@@ -22,6 +22,8 @@ import HackathonCheckinView from './features/admin/hackathon-checkin/views/hacka
 import TeamsManagement from './features/admin/teams/views/teams-management';
 import AssessmentResponses from './features/admin/assessments/views/assessment-responses';
 import QrScanView from './features/admin/qr-scan/views/qr-scan-view';
+import QrActionsManager from './features/admin/qr-actions/views/qr-actions-manager';
+import ActionScanner from './features/admin/qr-actions/views/action-scanner';
 import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
 import UsersManagement from './features/admin/users/views/users-management';
 import EmailTemplatesView from './features/admin/email-templates/views/email-templates-view';
@@ -97,6 +99,8 @@ function App() {
         <Route path="teams/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><TeamsManagement /></AuthGate>} />
         <Route path="assessments/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><AssessmentResponses /></AuthGate>} />
         <Route path="qr-scan" element={<AuthGate allow={CHECKIN_ROLES}><QrScanView /></AuthGate>} />
+        <Route path="qr-actions" element={<AuthGate allow={MANAGEMENT_ROLES}><QrActionsManager /></AuthGate>} />
+        <Route path="action-scan" element={<AuthGate allow={CHECKIN_ROLES}><ActionScanner /></AuthGate>} />
         <Route path="credits" element={<AuthGate allow={CHECKIN_ROLES}><CreditsDashboard /></AuthGate>} />
         <Route path="email-templates" element={<AuthGate allow={MANAGEMENT_ROLES}><EmailTemplatesView /></AuthGate>} />
         <Route path="users" element={<AuthGate allow={[ROLES.SUPER_ADMIN]}><UsersManagement /></AuthGate>} />
