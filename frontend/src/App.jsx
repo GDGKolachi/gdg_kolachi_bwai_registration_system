@@ -11,6 +11,9 @@ import TeamDeposit from './features/teams-public/views/team-deposit';
 import CreditsResend from './features/credits-public/views/credits-resend';
 import CreditsConfirm from './features/credits-public/views/credits-confirm';
 import OnlineJoin from './features/online-join/views/online-join';
+import MyEventRequest from './features/my-event/views/my-event-request';
+import MyEventPage from './features/my-event/views/my-event-page';
+import StationPage from './features/my-event/views/station-page';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
 import EventCrud from './features/admin/event-management/views/event-crud';
@@ -83,6 +86,9 @@ function App() {
         <Route path="/credits/resend" element={<CreditsResend />} />
         <Route path="/credits/:token" element={<CreditsConfirm />} />
         <Route path="/join/:token" element={<OnlineJoin />} />
+        <Route path="/me" element={<MyEventRequest />} />
+        <Route path="/me/:token" element={<MyEventPage />} />
+        <Route path="/station/:code" element={<StationPage />} />
       </Route>
       <Route path="/admin/login" element={<Login />} />
       <Route

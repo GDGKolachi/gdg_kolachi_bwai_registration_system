@@ -13,6 +13,7 @@ export const qrActionsApi = {
     api
       .post(`/admin/qr-actions/${id}/scan`, { qr_data: qrData, client_scan_id: clientScanId })
       .then((res) => res.data),
+  station: (id) => api.get(`/admin/qr-actions/${id}/station`).then((res) => res.data),
   voidScan: (entryId, reason) =>
     api.post(`/admin/qr-actions/scans/${entryId}/void`, { reason }).then((res) => res.data),
 };

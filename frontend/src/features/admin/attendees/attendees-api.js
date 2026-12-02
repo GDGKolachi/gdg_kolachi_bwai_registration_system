@@ -3,6 +3,7 @@ import api from '../../../axios-instance';
 export const attendeesApi = {
   directory: (params) => api.get('/admin/attendees', { params }).then((res) => res.data),
   profile: (id) => api.get(`/admin/attendees/${id}`).then((res) => res.data),
+  myEventLink: (id) => api.get(`/admin/attendees/${id}/my-event-link`).then((res) => res.data),
   views: (id) => api.get(`/admin/attendees/${id}/views`).then((res) => res.data),
   addNote: (id, data) => api.post(`/admin/attendees/${id}/notes`, data).then((res) => res.data),
   pools: (includeArchived = false) =>
