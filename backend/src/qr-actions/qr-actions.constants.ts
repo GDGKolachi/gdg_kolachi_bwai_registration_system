@@ -58,6 +58,12 @@ export interface QrActionRules {
   require_checked_in: boolean;
   /** Other actions of the same event that must have been completed first. */
   prerequisites: QrActionPrerequisite[];
+  /**
+   * Attendees may record it themselves by scanning the action's station QR
+   * from the My Event page. Off by default; never allowed for check-in.
+   * Missing on actions created before it existed, which reads as false.
+   */
+  self_scan?: boolean;
 }
 
 export const MAX_PREREQUISITES = 5;
@@ -74,5 +80,6 @@ export function defaultRules(type: QrActionType): QrActionRules {
     // Collecting swag or a meal presumes the person is inside.
     require_checked_in: type === 'swag' || type === 'meal',
     prerequisites: [],
+    self_scan: false,
   };
 }

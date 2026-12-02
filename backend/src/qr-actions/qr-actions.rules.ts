@@ -101,6 +101,7 @@ export function normalizeRules(
         ? d.require_checked_in
         : r.require_checked_in === true,
     prerequisites: [],
+    self_scan: r.self_scan === undefined ? d.self_scan : r.self_scan === true,
   };
 
   if (
@@ -109,6 +110,11 @@ export function normalizeRules(
     rules.window_start >= rules.window_end
   ) {
     bad('window_end must be after window_start');
+  }
+  if (type === 'check_in' && rules.self_scan) {
+    bad(
+      'Check-in cannot be self-scanned: someone has to see the person at the door',
+    );
   }
   if (type === 'check_in' && rules.require_checked_in) {
     bad('A check-in action cannot require being checked in already');
@@ -156,6 +162,9 @@ export function parsePass(qrData: string): string | null {
     return null;
   }
 }
+
+/** Scanner role used when attendees scan a station QR themselves. */
+export const ATTENDEE_SCANNER = 'attendee';
 
 export interface ScanContext {
   action: {
@@ -209,7 +218,10 @@ export function evaluateScan(ctx: ScanContext): ScanDecision {
   if (rules.window_end && now > new Date(rules.window_end)) {
     return reject('Action has closed');
   }
-  if (!rules.scanner_roles.includes(ctx.scannerRole)) {
+  if (ctx.scannerRole === ATTENDEE_SCANNER) {
+    if (rules.self_scan !== true)
+      return reject('Self-scan is off for this activity');
+  } else if (!rules.scanner_roles.includes(ctx.scannerRole)) {
     return reject('Your role cannot scan this action');
   }
   if (!rules.allowed_statuses.includes(reg.status)) {

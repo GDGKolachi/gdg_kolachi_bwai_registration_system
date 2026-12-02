@@ -10,7 +10,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { AdminService } from '../admin/admin.service';
 import { ORGANIZER_ROLES } from '../common/enums/admin-role.enum';
-import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
+import {
+  ACTIVITY_KIND,
+  ACTIVITY_SOURCE,
+  ActivitySource,
+} from '../activity/activity.constants';
 import { insertForAttendee } from '../activity/activity.util';
 import {
   QR_ACTION_STATES,
@@ -19,7 +23,12 @@ import {
   QrActionState,
   QrActionType,
 } from './qr-actions.constants';
-import { evaluateScan, normalizeRules, parsePass } from './qr-actions.rules';
+import {
+  ATTENDEE_SCANNER,
+  evaluateScan,
+  normalizeRules,
+  parsePass,
+} from './qr-actions.rules';
 import { CreateQrActionDto, UpdateQrActionDto } from './dto';
 
 export interface Scanner {
@@ -36,6 +45,10 @@ function rowsOf(result: any): any[] {
     ? result[0]
     : result;
 }
+
+const REG_SELECT = `SELECT r.id, r.attendee_id, r.event_id, r.status, r.checked_in, r.deleted_at,
+         a.name AS attendee_name
+    FROM registrations r JOIN attendees a ON a.id = r.attendee_id`;
 
 /** Accepted scans of an action that no later entry voided. */
 const LIVE_SCANS = `
@@ -318,17 +331,61 @@ export class QrActionsService {
     const registrationId = parsePass(qrData);
     if (!registrationId) throw new BadRequestException('Not an attendee pass');
 
-    const [reg] = await this.q(
-      `SELECT r.id, r.attendee_id, r.event_id, r.status, r.checked_in, r.deleted_at,
-              a.name AS attendee_name
-         FROM registrations r JOIN attendees a ON a.id = r.attendee_id
-        WHERE r.id = $1`,
-      [registrationId],
-    );
+    const [reg] = await this.q(`${REG_SELECT} WHERE r.id = $1`, [
+      registrationId,
+    ]);
     if (!reg) throw new NotFoundException('Registration not found');
 
-    const dedupeKey = clientScanId ? `scan:${id}:${clientScanId}` : null;
+    return this.judgeAndRecord(id, reg, {
+      actorType: 'admin',
+      actorId: scanner.id,
+      role: scanner.role,
+      source: ACTIVITY_SOURCE.QR_SCAN,
+      dedupeKey: clientScanId ? `scan:${id}:${clientScanId}` : null,
+    });
+  }
 
+  /**
+   * An attendee recording an activity themselves by scanning its station QR
+   * (My Event page). Uses their registration for the action's event; the
+   * engine refuses unless the action allows self-scan.
+   */
+  async selfScan(actionId: string, attendeeId: string, clientScanId?: string) {
+    const [action] = await this.q(
+      `SELECT event_id FROM qr_actions WHERE id = $1`,
+      [actionId],
+    );
+    if (!action) throw new NotFoundException('This station is not available');
+    const [reg] = await this.q(
+      `${REG_SELECT}
+        WHERE r.attendee_id = $1 AND r.event_id = $2
+        ORDER BY r.deleted_at NULLS FIRST, r.registered_at DESC LIMIT 1`,
+      [attendeeId, action.event_id],
+    );
+    if (!reg)
+      throw new BadRequestException('You are not registered for this event');
+    return this.judgeAndRecord(actionId, reg, {
+      actorType: 'attendee',
+      actorId: null,
+      role: ATTENDEE_SCANNER,
+      source: ACTIVITY_SOURCE.STATION_SELF_SCAN,
+      dedupeKey: clientScanId ? `self:${actionId}:${clientScanId}` : null,
+    });
+  }
+
+  private async judgeAndRecord(
+    id: string,
+    reg: any,
+    by: {
+      actorType: 'admin' | 'attendee';
+      actorId: string | null;
+      role: string;
+      source: ActivitySource;
+      dedupeKey: string | null;
+    },
+  ) {
+    const registrationId = reg.id as string;
+    const dedupeKey = by.dedupeKey;
     const outcome = await this.db.transaction(async (m) => {
       await this.q(`SELECT pg_advisory_xact_lock(hashtext($1))`, [id], m);
       const action = await this.load(id, m);
@@ -376,7 +433,7 @@ export class QrActionsService {
           checked_in: reg.checked_in,
           deleted: !!reg.deleted_at,
         },
-        scannerRole: scanner.role,
+        scannerRole: by.role,
         now: new Date(),
         acceptedForRegistration: counts.mine,
         acceptedTotal: counts.total,
@@ -396,9 +453,9 @@ export class QrActionsService {
         kind: ACTIVITY_KIND.QR_ACTION_SCAN,
         result: decision.result,
         reason: decision.reason,
-        actorType: 'admin',
-        actorId: scanner.id,
-        source: ACTIVITY_SOURCE.QR_SCAN,
+        actorType: by.actorType,
+        actorId: by.actorId,
+        source: by.source,
         metadata: {
           action_name: action.name,
           action_type: action.type,
@@ -432,7 +489,7 @@ export class QrActionsService {
       try {
         const attended = await this.admin.markAttendedFromScan(
           reg.id,
-          scanner.id,
+          by.actorId ?? undefined,
         );
         checkin = {
           status: attended.status,

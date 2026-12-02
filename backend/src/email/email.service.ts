@@ -81,6 +81,29 @@ export class EmailService {
     return this.deliver(await this.message(to, rendered, { subject }), 'Test');
   }
 
+  /** The attendee's personal My Event link. Returns whether it was handed to Resend. */
+  async sendMyEventLink(
+    email: string,
+    name: string,
+    url: string,
+    validDays: number,
+  ) {
+    if (!this.resend) {
+      this.logger.warn('Resend not configured, skipping My Event link email');
+      return false;
+    }
+    const rendered = await this.templates.render('my_event_link', {
+      name,
+      url,
+      validDays,
+    });
+    const result = await this.deliver(
+      await this.message(email, rendered),
+      'My Event link',
+    );
+    return result.ok;
+  }
+
   // Sent when admin shortlists — QR ticket (in person) or join card (online) + confirm button
   async sendShortlistedEmail(
     email: string,
