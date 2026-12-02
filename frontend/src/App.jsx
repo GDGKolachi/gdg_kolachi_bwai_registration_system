@@ -24,6 +24,9 @@ import AssessmentResponses from './features/admin/assessments/views/assessment-r
 import QrScanView from './features/admin/qr-scan/views/qr-scan-view';
 import QrActionsManager from './features/admin/qr-actions/views/qr-actions-manager';
 import ActionScanner from './features/admin/qr-actions/views/action-scanner';
+import AttendeeDirectory from './features/admin/attendees/views/attendee-directory';
+import AttendeeProfile from './features/admin/attendees/views/attendee-profile';
+import TalentPools from './features/admin/attendees/views/talent-pools';
 import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
 import UsersManagement from './features/admin/users/views/users-management';
 import EmailTemplatesView from './features/admin/email-templates/views/email-templates-view';
@@ -101,6 +104,9 @@ function App() {
         <Route path="qr-scan" element={<AuthGate allow={CHECKIN_ROLES}><QrScanView /></AuthGate>} />
         <Route path="qr-actions" element={<AuthGate allow={MANAGEMENT_ROLES}><QrActionsManager /></AuthGate>} />
         <Route path="action-scan" element={<AuthGate allow={CHECKIN_ROLES}><ActionScanner /></AuthGate>} />
+        <Route path="attendees" element={<AuthGate allow={MANAGEMENT_ROLES}><AttendeeDirectory /></AuthGate>} />
+        <Route path="attendees/:id" element={<AuthGate allow={MANAGEMENT_ROLES}><AttendeeProfile /></AuthGate>} />
+        <Route path="talent-pools" element={<AuthGate allow={MANAGEMENT_ROLES}><TalentPools /></AuthGate>} />
         <Route path="credits" element={<AuthGate allow={CHECKIN_ROLES}><CreditsDashboard /></AuthGate>} />
         <Route path="email-templates" element={<AuthGate allow={MANAGEMENT_ROLES}><EmailTemplatesView /></AuthGate>} />
         <Route path="users" element={<AuthGate allow={[ROLES.SUPER_ADMIN]}><UsersManagement /></AuthGate>} />
