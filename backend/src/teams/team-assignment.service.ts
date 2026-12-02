@@ -8,6 +8,8 @@ import { Registration } from '../entities/registration.entity';
 import { Event } from '../entities/event.entity';
 import { RoleCategory } from '../entities/role-category.entity';
 import { TEAM_ORIGIN } from '../common/constants/hackathon.constants';
+import { ActivityService } from '../activity/activity.service';
+import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
 
 export interface AssignmentResult {
   team: Team;
@@ -30,7 +32,14 @@ export class TeamAssignmentService {
     private eventRepo: Repository<Event>,
     @InjectRepository(RoleCategory)
     private roleCategoryRepo: Repository<RoleCategory>,
+    private activity: ActivityService,
   ) {}
+
+  private adminActor(adminId?: string | null) {
+    return adminId
+      ? { actorType: 'admin' as const, actorId: adminId }
+      : { actorType: 'system' as const, actorId: null };
+  }
 
   async getOrCreateConfig(eventId: string): Promise<TeamFormationConfig> {
     let cfg = await this.configRepo.findOne({ where: { event_id: eventId } });
@@ -165,6 +174,21 @@ export class TeamAssignmentService {
       registration.role_bucket = roleBucket;
       await this.regRepo.save(registration);
     }
+
+    await this.activity.record({
+      attendeeId: registration.attendee_id,
+      eventId: registration.event_id,
+      registrationId: registration.id,
+      kind: ACTIVITY_KIND.TEAM_ASSIGNED,
+      source: ACTIVITY_SOURCE.HACKATHON_CHECKIN,
+      metadata: {
+        team_id: chosenTeam.id,
+        team_number: chosenTeam.team_number,
+        is_new_team: isNewTeam,
+        role_bucket: roleBucket,
+      },
+      ...this.adminActor(adminId),
+    });
 
     // Refresh team with members for caller.
     const refreshed = await this.teamRepo.findOne({
@@ -364,6 +388,7 @@ export class TeamAssignmentService {
    */
   async unassignMember(
     registrationId: string,
+    adminId?: string,
   ): Promise<{ unassigned: true } | { unassigned: false; reason: 'self_registered_team' }> {
     const member = await this.memberRepo.findOne({
       where: { registration_id: registrationId },
@@ -380,9 +405,33 @@ export class TeamAssignmentService {
     }
     const registration = await this.regRepo.findOne({ where: { id: registrationId } });
     if (registration) {
+      const wasCheckedIn = registration.checked_in;
       registration.checked_in = false;
       registration.checked_in_at = null;
       await this.regRepo.save(registration);
+      const base = {
+        attendeeId: registration.attendee_id,
+        eventId: registration.event_id,
+        registrationId: registration.id,
+        source: ACTIVITY_SOURCE.HACKATHON_CHECKIN,
+        ...this.adminActor(adminId),
+      };
+      if (member && !sealed) {
+        await this.activity.record({
+          ...base,
+          kind: ACTIVITY_KIND.TEAM_UNASSIGNED,
+          metadata: {
+            team_id: member.team_id,
+            team_number: member.team?.team_number ?? null,
+          },
+        });
+      }
+      if (wasCheckedIn) {
+        await this.activity.record({
+          ...base,
+          kind: ACTIVITY_KIND.CHECKIN_UNDONE,
+        });
+      }
     }
     return sealed ? { unassigned: false, reason: 'self_registered_team' } : { unassigned: true };
   }
@@ -415,7 +464,29 @@ export class TeamAssignmentService {
       team_id: teamId,
       assigned_by: `admin:${adminId}`,
     });
+    await this.recordMove(
+      registrationId,
+      member.team_id,
+      teamId,
+      adminId,
+      'move',
+    );
     return (await this.memberRepo.findOne({ where: { id: member.id } }))!;
+  }
+
+  private async recordMove(
+    registrationId: string,
+    fromTeamId: string,
+    toTeamId: string,
+    adminId: string,
+    how: 'move' | 'swap',
+  ) {
+    await this.activity.recordForRegistration(registrationId, {
+      kind: ACTIVITY_KIND.TEAM_MOVED,
+      source: ACTIVITY_SOURCE.ADMIN_PANEL,
+      metadata: { from_team_id: fromTeamId, to_team_id: toTeamId, how },
+      ...this.adminActor(adminId),
+    });
   }
 
   /**
@@ -472,6 +543,20 @@ export class TeamAssignmentService {
         assigned_by: `admin:${adminId}`,
       });
     });
+    await this.recordMove(
+      registrationIdA,
+      aOldTeamId,
+      bOldTeamId,
+      adminId,
+      'swap',
+    );
+    await this.recordMove(
+      registrationIdB,
+      bOldTeamId,
+      aOldTeamId,
+      adminId,
+      'swap',
+    );
     return { swapped: true };
   }
 }
