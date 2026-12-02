@@ -794,6 +794,53 @@ const credits: EmailDefinition<CreditsData> = {
   }),
 };
 
+export interface MyEventLinkData {
+  name: string;
+  url: string;
+  /** Days the link keeps working. */
+  validDays: number;
+}
+
+const myEventLink: EmailDefinition<MyEventLinkData> = {
+  name: 'My Event link',
+  description:
+    'Sent when an attendee asks for their personal page: passes, history and activities across every GDG Kolachi event.',
+  label: 'Your events',
+  accent: 'blue',
+  header: 'wordmark',
+  mascots: false,
+  cta: 'required',
+  defaults: {
+    subject: 'Your GDG Kolachi events page',
+    heading: 'Hi {{first_name}} 👋',
+    intro:
+      'Here is your personal **My Event** page. It shows your entry pass for upcoming events and everything you have taken part in with GDG Kolachi.',
+    cta_label: 'Open My Event',
+  },
+  preheader: 'Your passes and history with GDG Kolachi.',
+  variables: {
+    name: COMMON_VARS.name,
+    first_name: COMMON_VARS.first_name,
+    link: 'Personal My Event link',
+  },
+  vars: (d) => ({
+    name: d.name || 'there',
+    first_name: firstNameOf(d.name),
+    link: d.url,
+  }),
+  body(d, k, c) {
+    return `${k.heading(c.heading)}${k.copy(c.intro)}
+      ${c.cta ? k.button(c.cta, d.url) : ''}
+      ${k.fallbackLink(d.url, 'If the button does not work, open this link:')}
+      ${k.p(`This link is personal and works for ${d.validDays} days. Please do not forward it: anyone with it can see your passes. You can always ask for a new one on the website.`, { muted: true, size: 12 })}`;
+  },
+  sample: () => ({
+    name: 'Ayesha Khan',
+    url: 'https://register.gdgkolachi.com/me/sample-token',
+    validDays: 120,
+  }),
+};
+
 export const EMAIL_DEFINITIONS = {
   shortlisted,
   reminder,
@@ -804,6 +851,7 @@ export const EMAIL_DEFINITIONS = {
   team_payment_request: teamPaymentRequest,
   team_message: teamMessage,
   credits,
+  my_event_link: myEventLink,
 };
 
 export type EmailType = keyof typeof EMAIL_DEFINITIONS;
