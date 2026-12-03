@@ -13,6 +13,7 @@ const navItems = [
   { path: '/admin', label: 'Dashboard', exact: true, need: ['dashboard.view'] },
   { path: '/admin/events', label: 'Events', need: ['events.manage'] },
   { path: '/admin/event-types', label: 'Event Types', need: ['events.manage'] },
+  { path: '/admin/event-day', label: 'Event Day', need: ['events.manage', 'communications.send'] },
   { path: '/admin/registrations', label: 'Registrations', need: ['registrations.view'] },
   { path: '/admin/attendees', label: 'Attendees', need: ['attendees.view'] },
   { path: '/admin/talent-pools', label: 'Talent Pools', need: ['attendees.view'] },

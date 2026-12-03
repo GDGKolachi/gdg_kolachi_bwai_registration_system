@@ -5,7 +5,8 @@ import { DataSource } from 'typeorm';
 import * as QRCode from 'qrcode';
 import { EmailService } from '../email/email.service';
 import { QrActionsService } from '../qr-actions/qr-actions.service';
-import { joinUrl } from '../online/online.util';
+import { EventDayService } from '../event-day/event-day.service';
+import { joinUrl, utcOffset } from '../online/online.util';
 import {
   SEATED_STATUSES,
   deriveOutcome,
@@ -46,6 +47,7 @@ export class MeService {
     @InjectDataSource() private readonly db: DataSource,
     private readonly email: EmailService,
     private readonly qrActions: QrActionsService,
+    private readonly eventDay: EventDayService,
   ) {}
 
   private async q(sql: string, params: unknown[] = []) {
@@ -168,8 +170,20 @@ export class MeService {
       }),
     );
 
+    // Agenda and announcements for the events they hold a pass for (today
+    // and upcoming); past events only keep their history.
+    const live = events.filter((e) => e.pass).map((e) => e.event.id);
+    const day = await this.eventDay.forAttendee(live);
+    const withDay = events.map((e) => ({
+      ...e,
+      agenda: day.get(e.event.id)?.agenda ?? [],
+      announcements: day.get(e.event.id)?.announcements ?? [],
+    }));
+
     return {
       attendee: { name: attendee.name },
+      server_time: new Date().toISOString(),
+      utc_offset: utcOffset(),
       link_valid_days: MY_EVENT_LINK_DAYS,
       totals: {
         events: events.length,
@@ -177,7 +191,7 @@ export class MeService {
         activities: totalActivities,
         points: totalPoints,
       },
-      events,
+      events: withDay,
     };
   }
 
