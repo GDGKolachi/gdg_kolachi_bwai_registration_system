@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { myEventApi, rememberToken } from '../my-event-api';
 import BoothScanner from '../components/booth-scanner';
 import MyEventRequest from './my-event-request';
+import WelcomeSplash from '../components/welcome-splash';
+import AccountSection from '../components/account-section';
 import { OUTCOME_TEXT } from '../use-my-registrations';
 import { AgendaTab, TabBar, TodayTab, UpdatesTab } from '../components/event-day-tabs';
 import { focusEvent, markUpdatesSeen, unreadCount, useEventClock } from '../event-day';
@@ -125,10 +127,16 @@ function MeSection({ data, passes, past }) {
  * a pass for today or later it becomes an event-day app: Today (now, next,
  * deadline, news), Agenda, Pass, Updates and Me. It refreshes every minute.
  */
+const TAB_KEYS = ['today', 'agenda', 'pass', 'updates', 'me'];
+
 export default function MyEventPage() {
   const { token } = useParams();
+  // "View pass" links open ?tab=pass&event=<id>: that event, on that tab.
+  const [search] = useSearchParams();
+  const wantedEvent = search.get('event');
   const [scanning, setScanning] = useState(false);
-  const [tab, setTab] = useState('today');
+  const [tab, setTab] = useState(() => (TAB_KEYS.includes(search.get('tab')) ? search.get('tab') : 'today'));
+  const [welcomed, setWelcomed] = useState(false);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['my-event', token],
     queryFn: () => myEventApi.get(token),
@@ -136,7 +144,7 @@ export default function MyEventPage() {
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
-  const focus = data ? focusEvent(data.events) : null;
+  const focus = data ? focusEvent(data.events, wantedEvent) : null;
   const { now, preview } = useEventClock(focus?.event.date, data?.utc_offset);
 
   useEffect(() => { if (data) rememberToken(token); }, [data, token]);
@@ -146,14 +154,24 @@ export default function MyEventPage() {
   if (isLoading) return <div className="mx-auto max-w-md py-16 text-center text-sm text-slate-500">Loading your events…</div>;
   if (error) return <MyEventRequest expired={error.response?.status === 404} />;
 
-  const passes = data.events.filter((e) => e.pass);
+  // The event the link asked for comes first on the Pass tab.
+  const passes = data.events.filter((e) => e.pass)
+    .sort((a, b) => Number(b.event.id === wantedEvent) - Number(a.event.id === wantedEvent));
   const past = data.events.filter((e) => !e.pass);
   const first = data.attendee.name.split(/\s+/)[0];
+  const refreshAccount = () => refetch();
+  const splash = !data.attendee.onboarded && !welcomed && (
+    <WelcomeSplash token={token} name={data.attendee.name} pass={focus?.pass ?? null}
+      hasPassword={data.attendee.has_password} onDone={() => { setWelcomed(true); refetch(); }} />
+  );
   const footer = (
-    <p className="mt-8 px-1 text-xs text-slate-400">
-      This page is personal. Anyone with the link can see your passes, so please do not share it. It works for {data.link_valid_days} days;
-      you can always <Link to="/me" className="underline">ask for a new link</Link>.
-    </p>
+    <>
+      <AccountSection token={token} hasPassword={data.attendee.has_password} onChanged={refreshAccount} />
+      <p className="mt-6 px-1 text-xs text-slate-400">
+        This page is personal. Anyone with the link can see your passes, so please do not share it. The link works for {data.link_valid_days} days;
+        after that, sign in with your password or <Link to="/me" className="underline">ask for a new link</Link>.
+      </p>
+    </>
   );
 
   if (!focus) {
@@ -162,6 +180,7 @@ export default function MyEventPage() {
         <h1 className="mb-4 px-1 text-2xl font-bold tracking-tight text-slate-900">Hi {first} 👋</h1>
         <MeSection data={data} passes={passes} past={past} />
         {footer}
+        {splash}
       </div>
     );
   }
@@ -199,6 +218,7 @@ export default function MyEventPage() {
       )}
 
       {scanning && <BoothScanner token={token} onRecorded={refetch} onClose={() => setScanning(false)} />}
+      {splash}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { QrActionsService } from './qr-actions.service';
 import { assertEventAccess, canWorkOnEvent } from '../access/access.util';
 import {
   CreateQrActionDto,
+  ScanLookupDto,
   ScanQrActionDto,
   SetQrActionStateDto,
   UpdateQrActionDto,
@@ -107,6 +108,22 @@ export class QrActionsController {
   @Delete('qr-actions/:id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.actions.remove(id);
+  }
+
+  /** Scanner step one: who the pass is, and the actions they can get now. */
+  @Can('checkin.scan')
+  @Post('events/:eventId/scan-lookup')
+  @HttpCode(200)
+  lookup(
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+    @Body() dto: ScanLookupDto,
+    @Req() req: any,
+  ) {
+    assertEventAccess(req.user, eventId);
+    return this.actions.lookup(eventId, dto.qr_data, {
+      id: req.user.id,
+      role: req.user.role,
+    });
   }
 
   @Can('checkin.scan')

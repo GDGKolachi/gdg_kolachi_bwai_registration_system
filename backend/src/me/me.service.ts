@@ -1,5 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- raw SQL rows */
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import * as QRCode from 'qrcode';
@@ -14,7 +21,14 @@ import {
 } from '../profiles/profiles.util';
 import {
   MY_EVENT_LINK_DAYS,
+  PASSWORD_RESET_MINUTES,
+  attendeeToken,
   myEventUrl,
+  passwordProblem,
+  passwordResetToken,
+  passwordResetUrl,
+  readPasswordResetToken,
+  resetTokenMatches,
   stationCodeFrom,
   stationUrl,
   toPublicEntry,
@@ -25,8 +39,15 @@ import {
 export const LINK_REQUEST_MESSAGE =
   'If that email is registered with us, your link is on its way. Check your inbox and spam folder in a minute or two.';
 
+export const RESET_REQUEST_MESSAGE =
+  'If that email is registered with us, a link to set a new password is on its way. It works for an hour.';
+
 /** One email per address per this window, whatever the request rate. */
 const LINK_COOLDOWN_MS = 10 * 60_000;
+const RESET_COOLDOWN_MS = 2 * 60_000;
+const BCRYPT_ROUNDS = 10;
+/** Compared against when the email is unknown, so timing does not reveal who has an account. */
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', BCRYPT_ROUNDS);
 
 /** TypeORM's postgres `query()` returns [rows, count] for UPDATE ... RETURNING. */
 function rowsOf(result: any): any[] {
@@ -42,6 +63,7 @@ function rowsOf(result: any): any[] {
 export class MeService {
   private readonly logger = new Logger(MeService.name);
   private readonly lastLinkSent = new Map<string, number>();
+  private readonly lastResetSent = new Map<string, number>();
 
   constructor(
     @InjectDataSource() private readonly db: DataSource,
@@ -71,7 +93,9 @@ export class MeService {
   async view(token: string) {
     const attendeeId = this.attendeeFrom(token);
     const [attendee] = await this.q(
-      `SELECT id, name FROM attendees WHERE id = $1`,
+      `SELECT id, name, password_hash IS NOT NULL AS has_password,
+              onboarded_at IS NOT NULL AS onboarded
+         FROM attendees WHERE id = $1`,
       [attendeeId],
     );
     if (!attendee) throw new NotFoundException('This link is not valid.');
@@ -80,6 +104,7 @@ export class MeService {
     const registrations = await this.q(
       `SELECT r.id, r.event_id, r.status, r.checked_in, r.deleted_at, r.acknowledgement_expired,
               e.title, e.date, e.time, e.venue, e.is_online, et.name AS type,
+              et.slug AS type_slug,
               t.team_number, t.name AS team_name
          FROM registrations r
          JOIN events e ON e.id = r.event_id
@@ -144,6 +169,7 @@ export class MeService {
             venue: r.is_online ? null : r.venue,
             is_online: r.is_online,
             type: r.type,
+            type_slug: r.type_slug,
           },
           outcome,
           team:
@@ -181,7 +207,11 @@ export class MeService {
     }));
 
     return {
-      attendee: { name: attendee.name },
+      attendee: {
+        name: attendee.name,
+        has_password: attendee.has_password,
+        onboarded: attendee.onboarded,
+      },
       server_time: new Date().toISOString(),
       utc_offset: utcOffset(),
       link_valid_days: MY_EVENT_LINK_DAYS,
@@ -210,12 +240,7 @@ export class MeService {
         );
         if (attendee) {
           this.lastLinkSent.set(address, Date.now());
-          await this.email.sendMyEventLink(
-            attendee.email,
-            attendee.name,
-            myEventUrl(attendee.id),
-            MY_EVENT_LINK_DAYS,
-          );
+          await this.sendWelcome(attendee);
         }
       }
     } catch (err) {
@@ -224,6 +249,155 @@ export class MeService {
       );
     }
     return { message: LINK_REQUEST_MESSAGE };
+  }
+
+  /**
+   * The sign-in email: a welcome to their GDG Kolachi profile, the button
+   * into it, and the pass QR of their next in-person event when they hold one.
+   */
+  private async sendWelcome(attendee: {
+    id: string;
+    name: string;
+    email: string;
+  }): Promise<boolean> {
+    const [next] = await this.q(
+      `SELECT r.id, e.title, e.date, e.time, e.venue
+         FROM registrations r JOIN events e ON e.id = r.event_id
+        WHERE r.attendee_id = $1 AND r.deleted_at IS NULL
+          AND NOT r.acknowledgement_expired AND r.status = ANY($2)
+          AND NOT e.is_online AND e.date >= $3
+        ORDER BY e.date, e.time LIMIT 1`,
+      [attendee.id, SEATED_STATUSES, todayInEventZone()],
+    );
+    return this.email.sendMyEventLink(
+      attendee.email,
+      attendee.name,
+      myEventUrl(attendee.id),
+      MY_EVENT_LINK_DAYS,
+      next
+        ? {
+            registrationId: next.id,
+            eventTitle: next.title,
+            date: next.date,
+            time: next.time,
+            venue: next.venue,
+          }
+        : null,
+    );
+  }
+
+  // --------------------------------------------------------------- account
+
+  /** Records that the first-sign-in walkthrough was shown. */
+  async markOnboarded(token: string) {
+    const attendeeId = this.attendeeFrom(token);
+    await this.q(
+      `UPDATE attendees SET onboarded_at = coalesce(onboarded_at, now()) WHERE id = $1`,
+      [attendeeId],
+    );
+    return { onboarded: true };
+  }
+
+  /**
+   * Sets or changes the password. The link already proves who they are; a
+   * change also needs the current password, so a forwarded link cannot take
+   * the account over. Forgotten passwords go through the reset email.
+   */
+  async setPassword(token: string, password: string, currentPassword?: string) {
+    const attendeeId = this.attendeeFrom(token);
+    const [row] = await this.q(
+      `SELECT password_hash FROM attendees WHERE id = $1`,
+      [attendeeId],
+    );
+    if (!row) throw new NotFoundException('This link is not valid.');
+    if (row.password_hash) {
+      const ok =
+        typeof currentPassword === 'string' &&
+        (await bcrypt.compare(currentPassword, row.password_hash));
+      if (!ok)
+        throw new BadRequestException(
+          'Your current password is not right. Forgot it? Reset it from the sign-in page.',
+        );
+    }
+    await this.storePassword(attendeeId, password);
+    return { has_password: true };
+  }
+
+  private async storePassword(attendeeId: string, password: string) {
+    const problem = passwordProblem(password);
+    if (problem) throw new BadRequestException(problem);
+    const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    await this.q(
+      `UPDATE attendees SET password_hash = $2, password_set_at = now() WHERE id = $1`,
+      [attendeeId, hash],
+    );
+  }
+
+  /** Email + password sign-in. Answers the same for an unknown email and a wrong password. */
+  async login(email: string, password: string) {
+    const address = (email ?? '').trim().toLowerCase();
+    const [row] = await this.q(
+      `SELECT id, password_hash FROM attendees WHERE lower(email) = $1`,
+      [address],
+    );
+    const ok = await bcrypt.compare(
+      typeof password === 'string' ? password : '',
+      row?.password_hash ?? DUMMY_HASH,
+    );
+    if (!row?.password_hash || !ok) {
+      throw new UnauthorizedException(
+        'That email and password do not match. No password yet? Email yourself a sign-in link instead.',
+      );
+    }
+    return { token: attendeeToken(row.id) };
+  }
+
+  /** Emails a link to choose a new password. Same answer whether or not the address is registered. */
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const address = (email ?? '').trim().toLowerCase();
+    try {
+      const last = this.lastResetSent.get(address) ?? 0;
+      if (address && Date.now() - last > RESET_COOLDOWN_MS) {
+        const [attendee] = await this.q(
+          `SELECT id, name, email, password_hash FROM attendees WHERE lower(email) = $1`,
+          [address],
+        );
+        if (attendee) {
+          this.lastResetSent.set(address, Date.now());
+          await this.email.sendPasswordReset(
+            attendee.email,
+            attendee.name,
+            passwordResetUrl(
+              passwordResetToken(attendee.id, attendee.password_hash),
+            ),
+            PASSWORD_RESET_MINUTES,
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.error(
+        `Password reset request failed: ${(err as Error).message}`,
+      );
+    }
+    return { message: RESET_REQUEST_MESSAGE };
+  }
+
+  /** Sets the new password from a reset link and signs them in. */
+  async resetPassword(resetToken: string, password: string) {
+    const invalid = () =>
+      new BadRequestException(
+        'This reset link has expired or was already used. Ask for a new one.',
+      );
+    const parsed = readPasswordResetToken(resetToken);
+    if (!parsed) throw invalid();
+    const [row] = await this.q(
+      `SELECT id, password_hash FROM attendees WHERE id = $1`,
+      [parsed.attendeeId],
+    );
+    if (!row || !resetTokenMatches(parsed.version, row.password_hash))
+      throw invalid();
+    await this.storePassword(row.id, password);
+    return { token: attendeeToken(row.id) };
   }
 
   /** What a station QR is for, before the attendee scans it. */
@@ -277,6 +451,21 @@ export class MeService {
     ]);
     if (!row) throw new NotFoundException('Attendee not found');
     return { url: myEventUrl(attendeeId), valid_days: MY_EVENT_LINK_DAYS };
+  }
+
+  /** Organizers emailing someone their sign-in link (and pass), e.g. testers. */
+  async adminSendLink(attendeeId: string) {
+    const [attendee] = await this.q(
+      `SELECT id, name, email FROM attendees WHERE id = $1`,
+      [attendeeId],
+    );
+    if (!attendee) throw new NotFoundException('Attendee not found');
+    const sent = await this.sendWelcome(attendee);
+    if (!sent)
+      throw new BadRequestException(
+        'The email could not be sent. Check that email sending is configured.',
+      );
+    return { sent: true, email: attendee.email };
   }
 
   async adminStation(actionId: string) {

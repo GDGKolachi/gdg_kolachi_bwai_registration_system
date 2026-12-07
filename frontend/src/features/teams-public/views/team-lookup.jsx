@@ -17,7 +17,8 @@ export default function TeamLookup() {
     [events],
   );
 
-  const [eventId, setEventId] = useState('');
+  // Opened from a hackathon's page or profile: that hackathon is preselected.
+  const [eventId, setEventId] = useState(() => new URLSearchParams(window.location.search).get('event') || '');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);

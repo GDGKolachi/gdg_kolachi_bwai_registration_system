@@ -17,11 +17,11 @@ When you scan an attendee's QR code at check-in, they now get an email with a sh
 
 ## 3. At the check-in desk (volunteers)
 
-**QR Scan** (or **Mobile Check-in**)
-1. Scan the attendee's QR code.
-2. Press **Mark as attended** (if they never confirmed their spot, you will be asked first: press **Allow anyway**).
-3. Watch the credits line under "Already checked in": **queued**, then **sent**. If it says **failed**, press **Retry**.
-4. Scanning someone twice is safe. It never sends a second email, and it now shows their credits status.
+**Action Scanner**
+1. Choose the event, start the camera and scan the attendee's QR code.
+2. The first scan of anyone is check-in: press **Check in** (or the event's check-in action) in the sheet that slides up. If they never confirmed their spot, the sheet says so first.
+3. Watch the credits line in the sheet: **queued**, then **sent**. If it says **failed**, press **Retry**.
+4. Scanning someone twice is safe. It never sends a second email; once they are checked in, the sheet only offers the event's other activities.
 
 **Checked in by name** (**Check-in** page): press **Send credits email** on their row. Desk check-in on its own does not send the email.
 

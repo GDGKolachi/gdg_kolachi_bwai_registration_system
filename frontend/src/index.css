@@ -244,3 +244,9 @@ body.theme-devfest-2026 {
 .theme-devfest-2026 .assessment-kicker {
   color: var(--df-yellow);
 }
+
+/* Action scanner: the actions sheet slides up after a scan. */
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}

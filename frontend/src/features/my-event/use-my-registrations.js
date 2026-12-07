@@ -23,8 +23,22 @@ export function useMyRegistrations() {
   };
 }
 
-/** Where "My Event" should go: the remembered personal page, or the ask-for-a-link page. */
-export const myEventPath = (token) => (token ? `/me/${token}` : '/me');
+/**
+ * Where "My Event" should go: the remembered personal page, or the sign-in
+ * page. `eventId` opens that event; `tab` opens one tab of it (e.g. 'pass').
+ */
+export const myEventPath = (token, { eventId, tab } = {}) => {
+  if (!token) return '/me';
+  const q = new URLSearchParams();
+  if (eventId) q.set('event', eventId);
+  if (tab) q.set('tab', tab);
+  const s = q.toString();
+  return `/me/${token}${s ? `?${s}` : ''}`;
+};
+
+/** The link for one event's entry: its pass when it has one, else its history. */
+export const entryPath = (token, entry) =>
+  myEventPath(token, { eventId: entry.event.id, tab: entry.pass ? 'pass' : 'me' });
 
 /** The attendee reading about themselves: softer than the organizer's outcome labels. */
 export const OUTCOME_TEXT = {

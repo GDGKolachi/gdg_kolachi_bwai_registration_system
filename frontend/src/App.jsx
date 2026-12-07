@@ -13,6 +13,7 @@ import CreditsConfirm from './features/credits-public/views/credits-confirm';
 import OnlineJoin from './features/online-join/views/online-join';
 import MyEventRequest from './features/my-event/views/my-event-request';
 import MyEventPage from './features/my-event/views/my-event-page';
+import PasswordReset from './features/my-event/views/password-reset';
 import StationPage from './features/my-event/views/station-page';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
@@ -24,7 +25,6 @@ import CheckinView from './features/admin/checkin/views/checkin-view';
 import HackathonCheckinView from './features/admin/hackathon-checkin/views/hackathon-checkin-view';
 import TeamsManagement from './features/admin/teams/views/teams-management';
 import AssessmentResponses from './features/admin/assessments/views/assessment-responses';
-import QrScanView from './features/admin/qr-scan/views/qr-scan-view';
 import QrActionsManager from './features/admin/qr-actions/views/qr-actions-manager';
 import ActionScanner from './features/admin/qr-actions/views/action-scanner';
 import AttendeeDirectory from './features/admin/attendees/views/attendee-directory';
@@ -34,7 +34,6 @@ import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
 import EventDayAdmin from './features/admin/event-day/views/event-day-admin';
 import UsersManagement from './features/admin/users/views/users-management';
 import EmailTemplatesView from './features/admin/email-templates/views/email-templates-view';
-import MobileCheckinView from './features/admin/mobile-checkin/views/mobile-checkin-view';
 import { useCurrentUser } from './features/admin/auth/use-current-user';
 import { roleLabel } from './features/admin/auth/roles';
 
@@ -92,14 +91,13 @@ function App() {
         <Route path="/credits/:token" element={<CreditsConfirm />} />
         <Route path="/join/:token" element={<OnlineJoin />} />
         <Route path="/me" element={<MyEventRequest />} />
+        <Route path="/me/reset/:token" element={<PasswordReset />} />
         <Route path="/me/:token" element={<MyEventPage />} />
         <Route path="/station/:code" element={<StationPage />} />
       </Route>
       <Route path="/admin/login" element={<Login />} />
-      <Route
-        path="/admin/mobile-checkin"
-        element={<AuthGate need={['checkin.scan']}><MobileCheckinView /></AuthGate>}
-      />
+      {/* QR Scan and Mobile Check-in were folded into the Action Scanner. */}
+      <Route path="/admin/mobile-checkin" element={<Navigate to="/admin/action-scan" replace />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<AuthGate need={['dashboard.view']}><DashboardHome /></AuthGate>} />
         <Route path="events" element={<AuthGate need={['events.manage']}><EventCrud /></AuthGate>} />
@@ -112,7 +110,7 @@ function App() {
         <Route path="hackathon-checkin/:eventId" element={<AuthGate need={['checkin.scan']}><HackathonCheckinView /></AuthGate>} />
         <Route path="teams/:eventId" element={<AuthGate need={['teams.manage']}><TeamsManagement /></AuthGate>} />
         <Route path="assessments/:eventId" element={<AuthGate need={['registrations.view']}><AssessmentResponses /></AuthGate>} />
-        <Route path="qr-scan" element={<AuthGate need={['checkin.scan']}><QrScanView /></AuthGate>} />
+        <Route path="qr-scan" element={<Navigate to="/admin/action-scan" replace />} />
         <Route path="event-day" element={<AuthGate need={['events.manage', 'communications.send']}><EventDayAdmin /></AuthGate>} />
         <Route path="qr-actions" element={<AuthGate need={['qr_actions.manage']}><QrActionsManager /></AuthGate>} />
         <Route path="action-scan" element={<AuthGate need={['checkin.scan']}><ActionScanner /></AuthGate>} />

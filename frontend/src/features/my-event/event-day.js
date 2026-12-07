@@ -20,10 +20,15 @@ export function useEventClock(eventDate, offset) {
   return { now, preview: null };
 }
 
-/** The event this page is mostly about: today's pass, else the next one. */
-export function focusEvent(events) {
+/**
+ * The event this page is mostly about: the one asked for in the link when it
+ * has a pass, else today's pass, else the next one.
+ */
+export function focusEvent(events, wantedId) {
   const withPass = events.filter((e) => e.pass);
   if (!withPass.length) return null;
+  const wanted = wantedId && withPass.find((e) => e.event.id === wantedId);
+  if (wanted) return wanted;
   return [...withPass].sort((a, b) => String(a.event.date).localeCompare(String(b.event.date)))[0];
 }
 

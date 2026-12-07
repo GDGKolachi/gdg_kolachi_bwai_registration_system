@@ -2,7 +2,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   Param,
@@ -87,9 +86,16 @@ export class EventDayController {
   }
 
   @Can('events.manage', 'communications.send')
-  @Delete('announcements/:id')
+  @Post('announcements/:id/archive')
   @HttpCode(200)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.eventDay.removeAnnouncement(id);
+  archive(@Param('id', ParseUUIDPipe) id: string) {
+    return this.eventDay.archiveAnnouncement(id);
+  }
+
+  @Can('events.manage', 'communications.send')
+  @Post('announcements/:id/restore')
+  @HttpCode(200)
+  restore(@Param('id', ParseUUIDPipe) id: string) {
+    return this.eventDay.restoreAnnouncement(id);
   }
 }

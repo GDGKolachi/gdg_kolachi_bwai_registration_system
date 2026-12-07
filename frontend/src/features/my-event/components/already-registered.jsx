@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { forgetToken } from '../my-event-api';
-import { OUTCOME_TEXT, myEventPath } from '../use-my-registrations';
+import { OUTCOME_TEXT, entryPath } from '../use-my-registrations';
 
 /**
  * Shown instead of "Register" when the attendee whose My Event link was opened
@@ -19,7 +19,7 @@ export default function AlreadyRegistered({ entry, name, token }) {
       <p className="text-sm font-semibold text-emerald-900">
         {first ? `${first}, you're` : "You're"} registered for this event{status ? ` · ${status}` : ''}
       </p>
-      <Link to={myEventPath(token)} className="ui-btn-primary mt-3 inline-block px-6 py-2.5 no-underline">
+      <Link to={entryPath(token, entry)} className="ui-btn-primary mt-3 inline-block px-6 py-2.5 no-underline">
         {entry.pass ? 'Open my pass' : 'Open My Event'}
       </Link>
       {first && (

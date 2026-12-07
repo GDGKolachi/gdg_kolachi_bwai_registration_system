@@ -46,7 +46,7 @@ function rowsOf(result: any): any[] {
 }
 
 const REG_SELECT = `SELECT r.id, r.attendee_id, r.event_id, r.status, r.checked_in, r.deleted_at,
-         a.name AS attendee_name
+         r.acknowledged, a.name AS attendee_name
     FROM registrations r JOIN attendees a ON a.id = r.attendee_id`;
 
 /** Accepted scans of an action that no later entry voided. */
@@ -317,6 +317,128 @@ export class QrActionsService {
   }
 
   // ---------------------------------------------------------------- scanning
+
+  /**
+   * Scanner step one: who is this pass, and what can be marked for them now?
+   * Read-only; nothing is recorded until the volunteer confirms an action
+   * (POST /qr-actions/:id/scan, which judges again under the lock).
+   *
+   * Check-in comes first: until the registration is checked in, only
+   * check-in is offered. When the event has no active check-in action, the
+   * plain check-in (markAttendedFromScan) is offered instead.
+   */
+  async lookup(eventId: string, qrData: string, scanner: Scanner) {
+    const registrationId = parsePass(qrData);
+    if (!registrationId) throw new BadRequestException('Not an attendee pass');
+    const [reg] = await this.q(`${REG_SELECT} WHERE r.id = $1`, [
+      registrationId,
+    ]);
+    if (!reg) throw new NotFoundException('Registration not found');
+    if (reg.event_id !== eventId) {
+      const [other] = await this.q(`SELECT title FROM events WHERE id = $1`, [
+        reg.event_id,
+      ]);
+      throw new BadRequestException(
+        `This pass is for ${other?.title ? `"${other.title}"` : 'a different event'}, not this one`,
+      );
+    }
+
+    const actions = await this.q(
+      `SELECT qa.id, qa.name, qa.description, qa.type, qa.state, qa.rules, qa.points, qa.event_id,
+              count(l.id) FILTER (WHERE l.registration_id = $2)::int AS mine,
+              count(l.id)::int AS total
+         FROM qr_actions qa
+         LEFT JOIN activity_log l ON l.action_id = qa.id AND ${LIVE_SCANS}
+        WHERE qa.event_id = $1 AND qa.state = 'active'
+        GROUP BY qa.id
+        ORDER BY qa.created_at`,
+      [eventId, reg.id],
+    );
+    // Prerequisites are actions of the same event, active or not.
+    const mineByAction = Object.fromEntries(
+      (
+        await this.q(
+          `SELECT l.action_id, qa.name, count(*)::int AS n
+             FROM activity_log l JOIN qr_actions qa ON qa.id = l.action_id
+            WHERE qa.event_id = $1 AND l.registration_id = $2 AND ${LIVE_SCANS}
+            GROUP BY l.action_id, qa.name`,
+          [eventId, reg.id],
+        )
+      ).map((r) => [r.action_id, r.n]),
+    );
+    const names = Object.fromEntries(
+      (
+        await this.q(`SELECT id, name FROM qr_actions WHERE event_id = $1`, [
+          eventId,
+        ])
+      ).map((r) => [r.id, r.name]),
+    );
+
+    const now = new Date();
+    const needsCheckin = !reg.checked_in;
+    const judged = actions
+      .filter((a) =>
+        needsCheckin ? a.type === 'check_in' : a.type !== 'check_in',
+      )
+      .map((a) => {
+        const decision = evaluateScan({
+          action: {
+            event_id: a.event_id,
+            type: a.type,
+            state: a.state,
+            rules: a.rules,
+          },
+          registration: {
+            event_id: reg.event_id,
+            status: reg.status,
+            checked_in: reg.checked_in,
+            deleted: !!reg.deleted_at,
+          },
+          scannerRole: scanner.role,
+          now,
+          acceptedForRegistration: a.mine,
+          acceptedTotal: a.total,
+          prerequisiteCounts: mineByAction,
+          prerequisiteNames: names,
+        });
+        const rules = a.rules as QrActionRules;
+        return {
+          id: a.id,
+          name: a.name,
+          description: a.description,
+          type: a.type,
+          points: a.points,
+          eligible: decision.result === 'accepted',
+          result: decision.result,
+          reason: decision.reason,
+          counts: {
+            for_attendee: a.mine,
+            limit_per_attendee: rules.max_per_attendee || null,
+            total: a.total,
+            capacity: rules.capacity,
+          },
+        };
+      })
+      .sort((x, y) => Number(y.eligible) - Number(x.eligible));
+
+    return {
+      attendee: {
+        registration_id: reg.id,
+        name: reg.attendee_name,
+        status: reg.status,
+        checked_in: reg.checked_in,
+        acknowledged: reg.acknowledged,
+        deleted: !!reg.deleted_at,
+      },
+      needs_checkin: needsCheckin,
+      // No check-in action is live for this event: offer the plain check-in.
+      builtin_checkin:
+        needsCheckin &&
+        !reg.deleted_at &&
+        !actions.some((a) => a.type === 'check_in'),
+      actions: judged,
+    };
+  }
 
   /**
    * Judges and records one scan. Runs under a per-action advisory lock so two

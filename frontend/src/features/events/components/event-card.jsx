@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { myEventPath, useMyRegistrations } from '../../my-event/use-my-registrations';
+import { entryPath, useMyRegistrations } from '../../my-event/use-my-registrations';
 import { getStatusLabel, isRegistrationOpen } from '../event-service';
 
 function stripMarkdown(text) {
@@ -100,10 +100,10 @@ export default function EventCard({ event }) {
         </Link>
         {registered && (
           <Link
-            to={myEventPath(mine.token)}
+            to={entryPath(mine.token, registered)}
             className="ui-btn-primary flex-1 !py-2 text-center no-underline sm:flex-none"
           >
-            Registered · view pass
+            {registered.pass ? 'Registered · view pass' : 'Registered · view status'}
           </Link>
         )}
         {canRegister && (

@@ -84,3 +84,9 @@ export class VoidScanDto {
   @Length(3, 500)
   reason: string;
 }
+
+export class ScanLookupDto {
+  @IsString()
+  @MaxLength(4000)
+  qr_data: string;
+}

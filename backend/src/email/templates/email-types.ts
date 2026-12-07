@@ -799,29 +799,120 @@ export interface MyEventLinkData {
   url: string;
   /** Days the link keeps working. */
   validDays: number;
+  /** Their next in-person pass, shown as a QR in the email. */
+  pass?: {
+    registrationId: string;
+    eventTitle: string;
+    date: string;
+    time?: string | null;
+    venue?: string | null;
+  } | null;
 }
 
 const myEventLink: EmailDefinition<MyEventLinkData> = {
-  name: 'My Event link',
+  name: 'Sign in to your GDG Kolachi profile',
   description:
-    'Sent when an attendee asks for their personal page: passes, history and activities across every GDG Kolachi event.',
-  label: 'Your events',
+    'Welcome and sign-in email for the attendee profile (My Event): the sign-in button, plus the pass QR of their next in-person event. Sent when an attendee asks for a sign-in link or an organizer emails it from a profile.',
+  label: 'Your GDG Kolachi profile',
   accent: 'blue',
   header: 'wordmark',
   mascots: false,
   cta: 'required',
   defaults: {
-    subject: 'Your GDG Kolachi events page',
-    heading: 'Hi {{first_name}} 👋',
+    subject: 'Welcome to your GDG Kolachi profile',
+    heading: 'Welcome, {{first_name}} 👋',
     intro:
-      'Here is your personal **My Event** page. It shows your entry pass for upcoming events and everything you have taken part in with GDG Kolachi.',
-    cta_label: 'Open My Event',
+      'Your **GDG Kolachi profile** is ready. Sign in to find your entry pass, the event agenda, live updates from the organizers and everything you have taken part in with us.',
+    cta_label: 'Sign in to my profile',
   },
-  preheader: 'Your passes and history with GDG Kolachi.',
+  preheader: 'Your entry pass, agenda and updates, all in one place.',
   variables: {
     name: COMMON_VARS.name,
     first_name: COMMON_VARS.first_name,
-    link: 'Personal My Event link',
+    link: 'Personal sign-in link',
+    event_title: 'Next event with a pass (blank when none)',
+  },
+  vars: (d) => ({
+    name: d.name || 'there',
+    first_name: firstNameOf(d.name),
+    link: d.url,
+    event_title: d.pass?.eventTitle ?? '',
+  }),
+  attachments: (d) =>
+    d.pass
+      ? { qr: JSON.stringify({ registrationId: d.pass.registrationId }) }
+      : {},
+  body(d, k, c) {
+    const pass = d.pass
+      ? k.panel({
+          tone: 'success',
+          dashed: true,
+          center: true,
+          title: 'Your pass QR',
+          html: `${k.p(
+            `<strong>${escapeHtml(d.pass.eventTitle)}</strong>${
+              d.pass.date
+                ? ` · ${escapeHtml(formatEventDate(d.pass.date))}`
+                : ''
+            }${d.pass.time ? ` · ${escapeHtml(formatEventTime(d.pass.time))}` : ''}`,
+            { size: 14, center: true },
+          )}
+      <img src="cid:qrcode" alt="Pass QR code" width="200" height="200" style="display:block;width:200px;height:200px;margin:0 auto;border:8px solid #FFFFFF;" />
+      ${k.p('This is the main QR for the whole event: show it at the entrance, and again at booths, meals and sessions. It is also in your profile.', { muted: true, size: 13, center: true })}`,
+        })
+      : '';
+    return `${k.heading(c.heading)}${k.copy(c.intro)}
+      ${c.cta ? k.button(c.cta, d.url) : ''}
+      ${pass}
+      ${k.p('Once you are in, set a password so you can sign in with your email any time.', { muted: true, size: 13 })}
+      ${k.fallbackLink(d.url, 'If the button does not work, open this link:')}
+      ${k.p(`This sign-in link is personal and works for ${d.validDays} days. Please do not forward it: anyone with it can open your profile and passes.`, { muted: true, size: 12 })}`;
+  },
+  sample: (variant) => ({
+    name: 'Ayesha Khan',
+    url: 'https://register.gdgkolachi.com/me/sample-token',
+    validDays: 120,
+    pass:
+      variant === 'no_pass'
+        ? null
+        : {
+            registrationId: SAMPLE_REG,
+            eventTitle: 'DevFest Karachi 2026',
+            date: '2026-12-20',
+            time: '09:30',
+            venue: 'Habib University',
+          },
+  }),
+};
+
+export interface PasswordResetData {
+  name: string;
+  url: string;
+  /** Minutes the link keeps working. */
+  validMinutes: number;
+}
+
+const passwordReset: EmailDefinition<PasswordResetData> = {
+  name: 'Reset profile password',
+  description:
+    'Sent when an attendee asks to reset (or first set) the password of their GDG Kolachi profile.',
+  label: 'Your GDG Kolachi profile',
+  accent: 'blue',
+  header: 'wordmark',
+  mascots: false,
+  cta: 'required',
+  defaults: {
+    subject: 'Set a new password for your GDG Kolachi profile',
+    heading: 'Hi {{first_name}}',
+    intro:
+      'We got a request to set a new password for your **GDG Kolachi profile**. Choose one with the button below.',
+    cta_label: 'Choose a new password',
+  },
+  preheader: 'Choose a new password for your GDG Kolachi profile.',
+  variables: {
+    name: COMMON_VARS.name,
+    first_name: COMMON_VARS.first_name,
+    link: 'Reset link',
   },
   vars: (d) => ({
     name: d.name || 'there',
@@ -832,12 +923,12 @@ const myEventLink: EmailDefinition<MyEventLinkData> = {
     return `${k.heading(c.heading)}${k.copy(c.intro)}
       ${c.cta ? k.button(c.cta, d.url) : ''}
       ${k.fallbackLink(d.url, 'If the button does not work, open this link:')}
-      ${k.p(`This link is personal and works for ${d.validDays} days. Please do not forward it: anyone with it can see your passes. You can always ask for a new one on the website.`, { muted: true, size: 12 })}`;
+      ${k.p(`The link works for ${d.validMinutes} minutes and only once. If you did not ask for this, ignore this email: your password stays as it is.`, { muted: true, size: 12 })}`;
   },
   sample: () => ({
     name: 'Ayesha Khan',
-    url: 'https://register.gdgkolachi.com/me/sample-token',
-    validDays: 120,
+    url: 'https://register.gdgkolachi.com/me/reset/sample-token',
+    validMinutes: 60,
   }),
 };
 
@@ -852,6 +943,7 @@ export const EMAIL_DEFINITIONS = {
   team_message: teamMessage,
   credits,
   my_event_link: myEventLink,
+  password_reset: passwordReset,
 };
 
 export type EmailType = keyof typeof EMAIL_DEFINITIONS;
@@ -863,6 +955,7 @@ export const EMAIL_TYPES = Object.keys(EMAIL_DEFINITIONS) as EmailType[];
 export const SAMPLE_VARIANTS: Partial<Record<EmailType, string[]>> = {
   shortlisted: ['in_person', 'online'],
   reminder: ['in_person', 'online'],
+  my_event_link: ['with_pass', 'no_pass'],
 };
 
 export function isEmailType(v: unknown): v is EmailType {

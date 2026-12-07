@@ -3,7 +3,11 @@ import { Resend } from 'resend';
 import { EmailTemplatesService } from './email-templates.service';
 import { RenderedEmail } from './templates/render';
 import { buildAttachments, FROM_ADDRESS } from './templates/attachments';
-import { DepositInfo, EmailEvent } from './templates/email-types';
+import {
+  DepositInfo,
+  EmailEvent,
+  MyEventLinkData,
+} from './templates/email-types';
 import { siteOrigin } from '../credits/credits.util';
 
 type Recipient = { email: string; name: string };
@@ -87,6 +91,7 @@ export class EmailService {
     name: string,
     url: string,
     validDays: number,
+    pass: MyEventLinkData['pass'] = null,
   ) {
     if (!this.resend) {
       this.logger.warn('Resend not configured, skipping My Event link email');
@@ -96,10 +101,33 @@ export class EmailService {
       name,
       url,
       validDays,
+      pass,
     });
     const result = await this.deliver(
       await this.message(email, rendered),
       'My Event link',
+    );
+    return result.ok;
+  }
+
+  async sendPasswordReset(
+    email: string,
+    name: string,
+    url: string,
+    validMinutes: number,
+  ) {
+    if (!this.resend) {
+      this.logger.warn('Resend not configured, skipping password reset email');
+      return false;
+    }
+    const rendered = await this.templates.render('password_reset', {
+      name,
+      url,
+      validMinutes,
+    });
+    const result = await this.deliver(
+      await this.message(email, rendered),
+      'Password reset',
     );
     return result.ok;
   }

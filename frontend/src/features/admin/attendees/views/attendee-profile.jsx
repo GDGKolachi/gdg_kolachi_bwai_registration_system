@@ -23,9 +23,25 @@ function Stat({ value, label, hint }) {
   );
 }
 
-/** Copies the attendee's personal My Event link, e.g. to send over WhatsApp. */
+/**
+ * Emails the attendee their welcome + sign-in email (with their next pass QR),
+ * or copies the link, e.g. to send over WhatsApp.
+ */
 function MyEventLinkButton({ attendeeId }) {
+  const { can } = useCurrentUser();
   const [link, setLink] = useState('');
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    setSending(true);
+    try {
+      const { email } = await attendeesApi.sendMyEventLink(attendeeId);
+      toast.success(`Sign-in email sent to ${email}`);
+    } catch (err) {
+      toast.error(errorText(err, 'Could not send the email'));
+    } finally {
+      setSending(false);
+    }
+  };
   const copy = async () => {
     try {
       const { url } = await attendeesApi.myEventLink(attendeeId);
@@ -38,6 +54,11 @@ function MyEventLinkButton({ attendeeId }) {
   };
   return (
     <div className="mt-3">
+      {can('communications.send') && (
+        <button type="button" className="ui-btn-primary mb-2 w-full" onClick={send} disabled={sending}>
+          {sending ? 'Sending…' : 'Email sign-in link & pass'}
+        </button>
+      )}
       <button type="button" className="ui-btn-secondary w-full" onClick={copy}>Copy My Event link</button>
       {link && (
         <input readOnly aria-label="My Event link" className="ui-input mt-2 text-xs" value={link} onFocus={(e) => e.target.select()} />

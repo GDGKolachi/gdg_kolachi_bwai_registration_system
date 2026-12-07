@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { KIND, agendaState, endTime, toneOf, untilText } from '../../../shared/utils/agenda';
 import { downloadAgendaIcs } from '../event-day';
 
@@ -121,6 +122,12 @@ export function TodayTab({ entry, now, onOpen }) {
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Your team</p>
             <p className="mt-0.5 text-lg font-bold text-slate-900">Team {team.number}{team.name ? ` · ${team.name}` : ''}</p>
           </div>
+        )}
+        {!team && event.type_slug === 'hackathon' && (
+          <Link to={`/my-team?event=${event.id}`} className="col-span-3 rounded-2xl bg-white p-4 no-underline ring-1 ring-slate-200 hover:bg-slate-50">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Hackathon team</p>
+            <p className="mt-0.5 text-sm font-semibold text-gdg-blue">Find my team →</p>
+          </Link>
         )}
         {[[points, 'points here'], [count, 'activities'], [null, 'Show pass']].map(([n, label]) =>
           n === null ? (

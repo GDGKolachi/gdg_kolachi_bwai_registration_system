@@ -1,10 +1,18 @@
-import { Outlet, Link } from 'react-router-dom';
-import { myEventPath, useMyRegistrations } from '../../features/my-event/use-my-registrations';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
 import { BRAND_NAME, BRAND_SERIES, BRAND_KICKER_PUBLIC, BRAND_FOOTER_LINE } from '../constants/branding';
 
+const NAV_LINK =
+  'rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-gdg-blue';
+
+/**
+ * Public shell. The navbar only leads to the list of events. Inside someone's
+ * own profile (/me/<token>) there are no other options at all, just the way
+ * back to every event; the profile has its own tabs.
+ */
 export default function Layout() {
-  const { token } = useMyRegistrations();
+  const { pathname } = useLocation();
+  const inProfile = /^\/me\/(?!reset\/)[^/]+/.test(pathname);
   return (
     <div className="public-shell flex min-h-screen min-h-dvh flex-col">
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/85 shadow-sm shadow-slate-200/30 backdrop-blur-md">
@@ -25,24 +33,11 @@ export default function Layout() {
             </div>
           </Link>
           <nav className="flex shrink-0 items-center justify-end gap-1 sm:justify-start">
-            <Link
-              to="/"
-              className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-gdg-blue"
-            >
-              Events
-            </Link>
-            <Link
-              to={myEventPath(token)}
-              className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-gdg-blue"
-            >
-              My Event
-            </Link>
-            <Link
-              to="/my-team"
-              className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-600 no-underline transition hover:bg-slate-100 hover:text-gdg-blue"
-            >
-              My Team
-            </Link>
+            {inProfile ? (
+              <Link to="/" className={`${NAV_LINK} ring-1 ring-slate-200`}>← All events</Link>
+            ) : (
+              <Link to="/" className={NAV_LINK}>Events</Link>
+            )}
           </nav>
         </div>
       </header>

@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unsafe-argument -- table rows passed as any on purpose */
 import {
   MY_EVENT_LINK_DAYS,
+  PASSWORD_RESET_MINUTES,
   attendeeToken,
+  passwordProblem,
+  passwordResetToken,
+  readPasswordResetToken,
+  resetTokenMatches,
   stationCode,
   stationCodeFrom,
   toPublicEntry,
@@ -124,5 +129,49 @@ describe('toPublicEntry (what attendees see of their history)', () => {
     ['unknown kind', row('pool.membership_changed')],
   ])('hides %s', (_label, entry) => {
     expect(toPublicEntry(entry as any)).toBeNull();
+  });
+});
+
+describe('password reset tokens', () => {
+  const MIN = 60_000;
+
+  it('round-trips for the hash it was issued for', () => {
+    const token = passwordResetToken(ID, '$2b$10$old', NOW);
+    const read = readPasswordResetToken(token, NOW);
+    expect(read?.attendeeId).toBe(ID);
+    expect(resetTokenMatches(read!.version, '$2b$10$old')).toBe(true);
+  });
+
+  it('stops matching once the password changed (single use)', () => {
+    const read = readPasswordResetToken(passwordResetToken(ID, null, NOW), NOW);
+    expect(resetTokenMatches(read!.version, null)).toBe(true);
+    expect(resetTokenMatches(read!.version, '$2b$10$new')).toBe(false);
+  });
+
+  it('expires', () => {
+    const token = passwordResetToken(ID, null, NOW);
+    const later = new Date(NOW.getTime() + (PASSWORD_RESET_MINUTES + 1) * MIN);
+    expect(readPasswordResetToken(token, later)).toBeNull();
+  });
+
+  it('rejects forged and swapped tokens', () => {
+    const token = passwordResetToken(ID, null, NOW);
+    expect(readPasswordResetToken(token.replace(ID, OTHER), NOW)).toBeNull();
+    expect(readPasswordResetToken(token.slice(0, -1) + 'x', NOW)).toBeNull();
+    expect(readPasswordResetToken(attendeeToken(ID, NOW), NOW)).toBeNull();
+  });
+});
+
+describe('passwordProblem', () => {
+  it.each([
+    ['short', 'abc', /at least/],
+    ['spaces only', '         ', /only spaces/],
+    ['over bcrypt limit', 'x'.repeat(73), /at most/],
+  ])('refuses %s', (_l, pw, re) => {
+    expect(passwordProblem(pw)).toMatch(re);
+  });
+
+  it('accepts a normal password', () => {
+    expect(passwordProblem('kolachi-2026')).toBeNull();
   });
 });

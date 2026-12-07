@@ -9,7 +9,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsEmail, IsOptional, Matches, MaxLength } from 'class-validator';
+import {
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Can } from '../auth/decorators/can.decorator';
@@ -19,6 +25,39 @@ class RequestLinkDto {
   @IsEmail()
   @MaxLength(320)
   email: string;
+}
+
+class LoginDto {
+  @IsEmail()
+  @MaxLength(320)
+  email: string;
+
+  @IsString()
+  @MaxLength(200)
+  password: string;
+}
+
+class SetPasswordDto {
+  /** Length and content are checked in MeService (plain-words errors). */
+  @IsString()
+  @MaxLength(200)
+  password: string;
+
+  /** Needed when changing an existing password. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  current_password?: string;
+}
+
+class ResetPasswordDto {
+  @IsString()
+  @MaxLength(200)
+  token: string;
+
+  @IsString()
+  @MaxLength(200)
+  password: string;
 }
 
 class StationScanDto {
@@ -33,6 +72,8 @@ class StationScanDto {
 const READ_LIMIT = { default: { ttl: 60000, limit: 600 } };
 const SCAN_LIMIT = { default: { ttl: 60000, limit: 300 } };
 const LINK_LIMIT = { default: { ttl: 60000, limit: 20 } };
+// Password guesses: a few per minute per IP is plenty for a real person.
+const LOGIN_LIMIT = { default: { ttl: 60000, limit: 10 } };
 
 /** Attendee-facing: the personal My Event page and booth self-scan. */
 @Controller('public')
@@ -44,6 +85,41 @@ export class MePublicController {
   @Throttle(LINK_LIMIT)
   requestLink(@Body() dto: RequestLinkDto) {
     return this.me.requestLink(dto.email);
+  }
+
+  @Post('me/login')
+  @HttpCode(200)
+  @Throttle(LOGIN_LIMIT)
+  login(@Body() dto: LoginDto) {
+    return this.me.login(dto.email, dto.password);
+  }
+
+  @Post('me/forgot-password')
+  @HttpCode(200)
+  @Throttle(LINK_LIMIT)
+  forgotPassword(@Body() dto: RequestLinkDto) {
+    return this.me.forgotPassword(dto.email);
+  }
+
+  @Post('me/reset-password')
+  @HttpCode(200)
+  @Throttle(LOGIN_LIMIT)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.me.resetPassword(dto.token, dto.password);
+  }
+
+  @Post('me/:token/password')
+  @HttpCode(200)
+  @Throttle(LOGIN_LIMIT)
+  setPassword(@Param('token') token: string, @Body() dto: SetPasswordDto) {
+    return this.me.setPassword(token, dto.password, dto.current_password);
+  }
+
+  @Post('me/:token/onboarded')
+  @HttpCode(200)
+  @Throttle(READ_LIMIT)
+  onboarded(@Param('token') token: string) {
+    return this.me.markOnboarded(token);
   }
 
   @Get('me/:token')
@@ -81,6 +157,13 @@ export class MeAdminController {
   @Get('attendees/:id/my-event-link')
   link(@Param('id', ParseUUIDPipe) id: string) {
     return this.me.adminLink(id);
+  }
+
+  @Can('communications.send')
+  @Post('attendees/:id/my-event-link/send')
+  @HttpCode(200)
+  sendLink(@Param('id', ParseUUIDPipe) id: string) {
+    return this.me.adminSendLink(id);
   }
 
   @Can('qr_actions.manage')

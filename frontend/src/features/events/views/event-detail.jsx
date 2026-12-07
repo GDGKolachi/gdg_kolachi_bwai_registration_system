@@ -123,6 +123,11 @@ export default function EventDetail() {
         <SpeakersList speakers={event.speakers} />
 
         {registered && <AlreadyRegistered entry={registered} name={mine.name} token={mine.token} />}
+        {event.eventTypeSlug === 'hackathon' && (
+          <Link to={`/my-team?event=${event.id}`} className="ui-btn-secondary block w-full py-2.5 text-center no-underline">
+            Find my hackathon team
+          </Link>
+        )}
         {canRegister && (
           <Link
             to={`/register/${event.id}`}

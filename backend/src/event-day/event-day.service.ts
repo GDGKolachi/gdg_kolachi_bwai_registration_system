@@ -63,10 +63,11 @@ export class EventDayService {
   async announcements(eventId: string) {
     await this.event(eventId);
     return this.db.query(
-      `SELECT n.id, n.body, n.pinned, n.created_at, n.updated_at, ad.name AS author_name
+      `SELECT n.id, n.body, n.pinned, n.created_at, n.updated_at, n.archived_at,
+              ad.name AS author_name
          FROM event_announcements n LEFT JOIN admins ad ON ad.id = n.created_by
-        WHERE n.event_id = $1 AND n.deleted_at IS NULL
-        ORDER BY n.pinned DESC, n.created_at DESC`,
+        WHERE n.event_id = $1
+        ORDER BY n.archived_at IS NOT NULL, n.pinned DESC, n.created_at DESC`,
       [eventId],
     );
   }
@@ -115,26 +116,52 @@ export class EventDayService {
     const row = firstRow(
       await this.db.query(
         `UPDATE event_announcements SET ${sets.join(', ')}, updated_at = now()
-          WHERE id = $1 AND deleted_at IS NULL
-          RETURNING id, body, pinned, created_at, updated_at`,
+          WHERE id = $1 AND archived_at IS NULL
+          RETURNING id, body, pinned, created_at, updated_at, archived_at`,
         params,
       ),
     );
-    if (!row) throw new NotFoundException('Announcement not found');
+    if (!row)
+      throw new NotFoundException(
+        'Announcement not found, or archived. Restore it to edit it.',
+      );
     return row;
   }
 
-  /** Soft delete: attendees stop seeing it, the record stays. */
-  async removeAnnouncement(id: string) {
+  /**
+   * Archive: attendees stop seeing it, organizers keep it and can restore it.
+   * Updates are never destroyed.
+   */
+  async archiveAnnouncement(id: string) {
+    return this.setArchived(id, true);
+  }
+
+  /** Brings an archived update back to attendees' pages. */
+  async restoreAnnouncement(id: string) {
+    return this.setArchived(id, false);
+  }
+
+  private async setArchived(id: string, archived: boolean) {
     const row = firstRow(
       await this.db.query(
-        `UPDATE event_announcements SET deleted_at = now()
-          WHERE id = $1 AND deleted_at IS NULL RETURNING id`,
-        [id],
+        `UPDATE event_announcements
+            SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END
+          WHERE id = $1 AND (archived_at IS NULL) = $2
+          RETURNING id, body, pinned, created_at, updated_at, archived_at`,
+        [id, archived],
       ),
     );
-    if (!row) throw new NotFoundException('Announcement not found');
-    return { removed: true };
+    if (row) return row;
+    const [exists] = await this.db.query(
+      `SELECT archived_at FROM event_announcements WHERE id = $1`,
+      [id],
+    );
+    if (!exists) throw new NotFoundException('Announcement not found');
+    throw new BadRequestException(
+      archived
+        ? 'This update is already archived'
+        : 'This update is not archived',
+    );
   }
 
   /** Agenda and announcements for the attendee page, keyed by event id. */
@@ -153,7 +180,7 @@ export class EventDayService {
          SELECT n.id, n.event_id, n.body, n.pinned, n.created_at, n.updated_at,
                 row_number() OVER (PARTITION BY n.event_id ORDER BY n.pinned DESC, n.created_at DESC) AS rn
            FROM event_announcements n
-          WHERE n.event_id = ANY($1::uuid[]) AND n.deleted_at IS NULL
+          WHERE n.event_id = ANY($1::uuid[]) AND n.archived_at IS NULL
        ) x WHERE rn <= $2 ORDER BY pinned DESC, created_at DESC`,
       [eventIds, PUBLIC_ANNOUNCEMENTS],
     );

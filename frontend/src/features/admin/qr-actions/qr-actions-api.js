@@ -13,6 +13,13 @@ export const qrActionsApi = {
     api
       .post(`/admin/qr-actions/${id}/scan`, { qr_data: qrData, client_scan_id: clientScanId })
       .then((res) => res.data),
+  lookup: (eventId, qrData) =>
+    api.post(`/admin/events/${eventId}/scan-lookup`, { qr_data: qrData }).then((res) => res.data),
+  /** Plain check-in, for events without a check-in action. */
+  checkin: (registrationId) => api.patch(`/admin/qr-scan/${registrationId}/attend`).then((res) => res.data),
+  /** Hackathon check-in: also assigns a team and queues the credits email. */
+  hackathonCheckin: (registrationId) =>
+    api.post(`/admin/hackathon-checkin/${registrationId}`, { source: 'qr' }).then((res) => res.data),
   station: (id) => api.get(`/admin/qr-actions/${id}/station`).then((res) => res.data),
   voidScan: (entryId, reason) =>
     api.post(`/admin/qr-actions/scans/${entryId}/void`, { reason }).then((res) => res.data),
