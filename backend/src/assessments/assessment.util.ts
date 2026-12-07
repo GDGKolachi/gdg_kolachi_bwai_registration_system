@@ -31,6 +31,14 @@ export interface AssessmentConfig {
   questions: AssessmentQuestion[];
 }
 
+/** An extra multiple-choice question every registrant answers (`events.extra_questions`). */
+export interface ExtraQuestion {
+  id: string;
+  label: string;
+  options: string[];
+}
+
+export const MAX_EXTRA_QUESTIONS = 10;
 export const MAX_ASSESSMENT_QUESTIONS = 20;
 export const MAX_ASSESSMENT_OPTIONS = 10;
 export const MAX_ASSESSMENT_TEXT_LENGTH = 600;
@@ -201,9 +209,90 @@ export function scoreAnswers(config: AssessmentConfig, rawAnswers: unknown) {
   return { answers, score, max_score: maxScore(config) };
 }
 
+/**
+ * Validates the extra registration questions the admin form sends. They are
+ * single-choice only and required for everyone who registers. An empty list
+ * clears the column.
+ */
+export function normalizeExtraQuestions(raw: unknown): ExtraQuestion[] | null {
+  if (raw === null || raw === undefined) return null;
+  if (!Array.isArray(raw)) {
+    throw new BadRequestException('Extra questions must be a list.');
+  }
+  if (raw.length > MAX_EXTRA_QUESTIONS) {
+    throw new BadRequestException(
+      `A registration form can have at most ${MAX_EXTRA_QUESTIONS} extra questions.`,
+    );
+  }
+  const seen = new Set<string>();
+  const questions = (raw as unknown[]).map((rawQuestion, index) => {
+    const q = record(rawQuestion);
+    const label = str(q.label, 300);
+    if (!label) {
+      throw new BadRequestException(
+        `Extra question ${index + 1} needs a label.`,
+      );
+    }
+    let id = str(q.id, 40).replace(/[^A-Za-z0-9_-]/g, '');
+    if (!id || seen.has(id)) id = `x${index + 1}`;
+    while (seen.has(id)) id = `${id}_`;
+    seen.add(id);
+    const rawOptions: unknown[] = Array.isArray(q.options) ? q.options : [];
+    const options = rawOptions.map((o) => str(o, 200)).filter(Boolean);
+    if (options.length < 2) {
+      throw new BadRequestException(
+        `Extra question ${index + 1} needs at least two options.`,
+      );
+    }
+    if (options.length > MAX_ASSESSMENT_OPTIONS) {
+      throw new BadRequestException(
+        `Extra question ${index + 1} can have at most ${MAX_ASSESSMENT_OPTIONS} options.`,
+      );
+    }
+    if (new Set(options).size !== options.length) {
+      throw new BadRequestException(
+        `Extra question ${index + 1} has duplicate options.`,
+      );
+    }
+    return { id, label, options };
+  });
+  return questions.length ? questions : null;
+}
+
+/**
+ * Checks a registrant's answers to the event's extra questions: every question
+ * needs one of its own options. Returns the cleaned answers, or null when the
+ * event has no extra questions.
+ */
+export function checkExtraAnswers(
+  questions: ExtraQuestion[] | null | undefined,
+  rawAnswers: unknown,
+): Record<string, string> | null {
+  if (!questions?.length) return null;
+  const input = record(rawAnswers);
+  const answers: Record<string, string> = {};
+  for (const q of questions) {
+    const value =
+      typeof input[q.id] === 'string' ? (input[q.id] as string).trim() : '';
+    if (!value) throw new BadRequestException(`Please answer: ${q.label}`);
+    if (!q.options.includes(value)) {
+      throw new BadRequestException(
+        `Please choose a valid option for: ${q.label}`,
+      );
+    }
+    answers[q.id] = value;
+  }
+  return answers;
+}
+
 /** Normalises the per-event registration form settings in place (create and update). */
 export function normalizeFormFields<
-  T extends { motivation_label?: any; form_theme?: any; assessment?: any },
+  T extends {
+    motivation_label?: any;
+    form_theme?: any;
+    assessment?: any;
+    extra_questions?: any;
+  },
 >(data: T): T {
   if (data.motivation_label !== undefined) {
     data.motivation_label = str(data.motivation_label, 200) || null;
@@ -217,6 +306,9 @@ export function normalizeFormFields<
   }
   if (data.assessment !== undefined) {
     data.assessment = normalizeAssessmentConfig(data.assessment);
+  }
+  if (data.extra_questions !== undefined) {
+    data.extra_questions = normalizeExtraQuestions(data.extra_questions);
   }
   return data;
 }

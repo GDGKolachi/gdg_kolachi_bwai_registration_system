@@ -5,7 +5,7 @@ import { useEventById } from '../../events/event-repository';
 import { isRegistrationOpen } from '../../events/event-service';
 import { useRegister } from '../registration-repository';
 import api from '../../../axios-instance';
-import { validateRegistrationForm, validateAssessment, hasErrors } from '../registration-service';
+import { validateRegistrationForm, validateAssessment, validateExtraQuestions, hasErrors } from '../registration-service';
 import { REGISTRATION_MODE } from '../registration-constants';
 import AttendeeFormFields from '../components/attendee-form-fields';
 import MotivationField from '../components/motivation-field';
@@ -14,6 +14,7 @@ import ExperienceFields from '../components/experience-fields';
 import { TrackSelect, SlotSelect } from '../components/track-slot-select';
 import TeamRegistrationForm from './team-registration-form';
 import AssessmentFields from '../components/assessment-fields';
+import ExtraQuestions from '../components/extra-questions';
 import ThemeBanner from '../../../shared/components/ThemeBanner';
 import { useEventTheme } from '../../../shared/hooks/useEventTheme';
 
@@ -47,6 +48,7 @@ export default function RegistrationForm() {
     bestProject: '',
   });
   const [assessment, setAssessment] = useState({ optIn: false, answers: {}, consent: false });
+  const [extraAnswers, setExtraAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [alreadyRegistered, setAlreadyRegistered] = useState(false);
   const [mode, setMode] = useState(null);
@@ -70,6 +72,7 @@ export default function RegistrationForm() {
     e.preventDefault();
     const validationErrors = {
       ...validateRegistrationForm(formData, eventTypeSlug, event),
+      ...validateExtraQuestions(event?.extraQuestions, extraAnswers),
       ...validateAssessment(event?.assessment, assessment),
     };
     setErrors(validationErrors);
@@ -82,6 +85,7 @@ export default function RegistrationForm() {
       await registerMutation.mutateAsync({
         ...formData,
         eventId,
+        extraAnswers: event?.extraQuestions?.length ? extraAnswers : null,
         assessment: event?.assessment ? assessment : null,
       });
       toast.success('Registration submitted!');
@@ -247,6 +251,12 @@ export default function RegistrationForm() {
               error={errors.motivation}
               eventTypeSlug={eventTypeSlug}
               labelOverride={event.motivationLabel}
+            />
+            <ExtraQuestions
+              questions={event.extraQuestions}
+              value={extraAnswers}
+              onChange={setExtraAnswers}
+              errors={errors}
             />
             <AssessmentFields
               assessment={event.assessment}

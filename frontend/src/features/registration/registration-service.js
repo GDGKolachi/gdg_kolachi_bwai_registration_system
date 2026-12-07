@@ -122,6 +122,15 @@ export function validateRegistrationForm(data, eventTypeSlug, event) {
   return errors;
 }
 
+// Extra questions are required for everyone. Error keys are `extra.<id>`.
+export function validateExtraQuestions(questions, answers) {
+  const errors = {};
+  for (const q of questions || []) {
+    if (!answers?.[q.id]) errors[`extra.${q.id}`] = 'Please choose an option';
+  }
+  return errors;
+}
+
 // Hiring assessment: nothing to check unless the attendee opted in; then every
 // question and the consent box are required. Error keys are `assessment.<id>`.
 export function validateAssessment(assessment, value) {

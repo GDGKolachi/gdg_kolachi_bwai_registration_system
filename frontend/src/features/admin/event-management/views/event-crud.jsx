@@ -10,6 +10,7 @@ import { DEFAULT_CREDITS_CLAIM_URL, DEFAULT_CREDITS_VIDEO_URL } from './credits-
 import { Link } from 'react-router-dom';
 import { EMPTY_ASSESSMENT, optionsToText } from './assessment-defaults';
 import AssessmentEditor from '../components/assessment-editor';
+import ExtraQuestionsEditor from '../components/extra-questions-editor';
 import { FORM_THEMES } from '../../../../shared/hooks/useEventTheme';
 
 const emptyForm = {
@@ -42,6 +43,7 @@ const emptyForm = {
   motivation_label: '',
   form_theme: '',
   assessment: EMPTY_ASSESSMENT,
+  extra_questions: [],
 };
 
 const badgeColors = {
@@ -267,6 +269,7 @@ export default function EventCrud() {
       meeting_reminder_sent_count: w.meeting_reminder_sent_count ?? 0,
       email_theme: w.email_theme ?? '',
       motivation_label: w.motivation_label ?? '',
+      extra_questions: (w.extra_questions || []).map((q) => ({ ...q, optionsText: (q.options || []).join('\n') })),
       form_theme: w.form_theme ?? '',
       assessment: w.assessment
         ? {
@@ -286,6 +289,8 @@ export default function EventCrud() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const v = validateEventForm(form);
+    if ((form.extra_questions || []).some((q) => !q.label?.trim())) v.extra_questions = 'Every extra question needs its text.';
+    else if ((form.extra_questions || []).some((q) => (q.options || []).length < 2)) v.extra_questions = 'Each extra question needs at least two options.';
     if (form.assessment?.enabled) {
       const qs = form.assessment.questions || [];
       if (qs.length === 0) v.assessment = 'Add at least one question, or untick the hiring block.';
@@ -316,6 +321,7 @@ export default function EventCrud() {
         meeting_reminder_minutes: Number(form.meeting_reminder_minutes) || 30,
         email_theme: form.email_theme || null,
         motivation_label: form.motivation_label?.trim() || null,
+        extra_questions: (form.extra_questions || []).map(({ id, label, options }) => ({ id, label, options })),
         form_theme: form.form_theme || null,
         // Drop the editing-only optionsText; an untouched, empty block clears the column.
         assessment:
@@ -655,6 +661,11 @@ export default function EventCrud() {
                   <div className="mt-1 text-xs text-slate-400">Leave empty to use the event type&apos;s default wording. Not shown for community lounges.</div>
                 </div>
               </div>
+              <ExtraQuestionsEditor
+                value={form.extra_questions}
+                onChange={(extra_questions) => setForm((f) => ({ ...f, extra_questions }))}
+                error={errors.extra_questions}
+              />
               <AssessmentEditor
                 value={form.assessment}
                 onChange={(assessment) => setForm((f) => ({ ...f, assessment }))}

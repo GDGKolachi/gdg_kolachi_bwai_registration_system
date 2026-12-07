@@ -249,6 +249,12 @@ function RegistrationSections({ r, teamSection = null, showRegistrationMeta = tr
         </SectionShell>
       )}
 
+      {r.extra_answers && Object.keys(r.extra_answers).length > 0 && (
+        <SectionShell title="Extra questions">
+          <LongFormAnswer label="Answers, in question order" value={Object.values(r.extra_answers).join('\n')} />
+        </SectionShell>
+      )}
+
       {showRegistrationMeta && (
         <Section
           title="Registration"

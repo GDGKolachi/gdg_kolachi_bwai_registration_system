@@ -101,6 +101,12 @@ export class CreateRegistrationDto {
   @IsString()
   best_project?: string;
 
+  // Answers to the event's extra questions: { [questionId]: chosenOption }.
+  // Required when the event defines any; checked in the service.
+  @IsOptional()
+  @IsObject()
+  extra_answers?: Record<string, string>;
+
   // Opt-in hiring assessment, only when the event has one enabled:
   // { answers: { [questionId]: string }, consent: true }. Validated and
   // scored in the service against the event's own questions.

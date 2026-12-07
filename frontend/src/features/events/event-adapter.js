@@ -29,6 +29,7 @@ export function adaptEvent(raw) {
       : null,
     motivationLabel: raw.motivation_label ?? null,
     formTheme: raw.form_theme ?? null,
+    extraQuestions: raw.extra_questions ?? [],
     // Public shape: options are plain labels, no scoring points.
     assessment: raw.assessment?.questions?.length
       ? {

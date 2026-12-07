@@ -130,6 +130,11 @@ export class CreateEventDto {
   @IsString()
   form_theme?: string | null;
 
+  // Extra single-choice registration questions; validated in assessments/assessment.util.
+  @IsOptional()
+  @IsArray()
+  extra_questions?: any;
+
   // Hiring assessment definition; validated in assessments/assessment.util.
   @IsOptional()
   @IsObject()
