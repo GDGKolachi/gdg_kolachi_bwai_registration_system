@@ -3,7 +3,7 @@ import { Registration } from './registration.entity';
 import { EventType } from './event-type.entity';
 import { Team } from './team.entity';
 import { TeamFormationConfig } from './team-formation-config.entity';
-import type { AssessmentConfig } from '../assessments/assessment.util';
+import type { AssessmentConfig, ExtraQuestion } from '../assessments/assessment.util';
 
 @Entity('events')
 export class Event {
@@ -116,6 +116,13 @@ export class Event {
    */
   @Column({ type: 'jsonb', nullable: true })
   assessment: AssessmentConfig | null;
+
+  /**
+   * Extra single-choice questions shown to everyone on the registration form,
+   * right after the motivation question. Answers go in registrations.extra_answers.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  extra_questions: ExtraQuestion[] | null;
 
   @CreateDateColumn()
   created_at: Date;

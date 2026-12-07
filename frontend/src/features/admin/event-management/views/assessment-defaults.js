@@ -87,3 +87,25 @@ export function textToOptions(text) {
     })
     .filter((o) => o.label);
 }
+
+// Title-sponsor questions for DevFest 2026, loadable into an event's
+// "Extra questions" block. Single choice, shown to every registrant.
+export const CROSS_BORDER_PAYMENT_QUESTIONS = [
+  {
+    id: 'cross_border_payments',
+    label: 'Do you currently receive cross-border payments?',
+    options: ['Yes', 'No, but I expect to in the future', 'No'],
+  },
+  {
+    id: 'cross_border_channel',
+    label: 'How do you mainly receive these cross-border payments?',
+    options: [
+      'Directly from international clients or businesses',
+      'Marketplaces such as Amazon, Etsy, or eBay',
+      'Google platforms such as AdSense, AdMob, or Google Play',
+      'Creator platforms such as Meta or TikTok',
+      'Freelance platforms such as Upwork, Fiverr, or Freelancer.com',
+      "I don't receive cross-border payments",
+    ],
+  },
+];

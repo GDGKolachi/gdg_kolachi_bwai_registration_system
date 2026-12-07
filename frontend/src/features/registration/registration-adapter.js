@@ -42,6 +42,9 @@ export function prepareRegistrationPayload(formData) {
   if (formData.aiExperience) payload.ai_experience = formData.aiExperience;
   if (formData.portfolioUrl?.trim()) payload.portfolio_url = formData.portfolioUrl.trim();
   if (formData.bestProject?.trim()) payload.best_project = formData.bestProject.trim();
+  if (formData.extraAnswers && Object.keys(formData.extraAnswers).length) {
+    payload.extra_answers = formData.extraAnswers;
+  }
   // Hiring assessment is only sent when the attendee ticked the option.
   if (formData.assessment?.optIn) {
     payload.assessment = {

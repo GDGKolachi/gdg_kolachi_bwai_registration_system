@@ -5,8 +5,9 @@ export const FORM_THEMES = [{ id: 'devfest-2026', name: 'DevFest 2026' }];
 
 export const THEME_BANNERS = {
   'devfest-2026': {
-    src: '/email/devfest-2026/header.png',
-    alt: 'DevFest 2026 by Google Developer Group Kolachi',
+    // Web banner carries the title sponsor; emails keep the plain header.png.
+    src: '/email/devfest-2026/header-title-sponsor.png',
+    alt: 'DevFest 2026 by Google Developer Group Kolachi. Title sponsor: PingPong',
   },
 };
 
