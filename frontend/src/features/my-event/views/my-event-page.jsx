@@ -169,7 +169,7 @@ export default function MyEventPage() {
       <AccountSection token={token} hasPassword={data.attendee.has_password} onChanged={refreshAccount} />
       <p className="mt-6 px-1 text-xs text-slate-400">
         This page is personal. Anyone with the link can see your passes, so please do not share it. The link works for {data.link_valid_days} days;
-        after that, sign in with your password or <Link to="/me" className="underline">ask for a new link</Link>.
+        after that, <Link to="/me" className="underline">sign in with your email and password</Link>.
       </p>
     </>
   );

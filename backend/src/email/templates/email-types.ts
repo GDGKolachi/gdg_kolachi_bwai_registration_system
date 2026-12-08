@@ -223,12 +223,29 @@ export interface TicketData {
   acknowledgeUrl: string;
   /** QR payload; ignored for online events. */
   qrData?: string | null;
+  /**
+   * Personal profile link, given only when the attendee has no password yet:
+   * the approval is where they first set one up (there is no sign-up page).
+   */
+  profileUrl?: string | null;
+}
+
+/** "Set up your profile" panel of the approval email: where a new attendee sets their password. */
+function profileSetup(k: Kit, url: string | null | undefined): string {
+  if (!url) return '';
+  return k.panel({
+    tone: 'info',
+    title: 'Set up your GDG Kolachi profile',
+    html: `${k.p('Your profile holds your entry pass, the event agenda and live updates. Open it and set a password: from then on you sign in with your email and password.', { size: 14 })}
+      ${k.button('Set up my password', url, { variant: 'secondary' })}
+      ${k.p('This link is personal. Please do not forward it.', { muted: true, size: 12 })}`,
+  });
 }
 
 const shortlisted: EmailDefinition<TicketData> = {
   name: 'Shortlisted / ticket',
   description:
-    'Sent when an attendee is shortlisted. Carries the QR ticket (in person) or the join card (online) and the confirm button.',
+    'Sent when an attendee is shortlisted (approved). Carries the QR ticket (in person) or the join card (online), the confirm button and, while the attendee has no password, the link to set up their profile password.',
   label: "You're shortlisted",
   accent: 'green',
   header: 'hero',
@@ -275,6 +292,7 @@ const shortlisted: EmailDefinition<TicketData> = {
     return `${k.heading(c.heading)}${k.copy(c.intro)}${eventDetails(k, d.event)}
       ${c.cta ? k.button(c.cta, d.acknowledgeUrl) : ''}
       ${online ? joinCard(k, d.event, joinUrl(d.registrationId)) : d.qrData ? ticket(k, d.registrationId) : ''}
+      ${profileSetup(k, d.profileUrl)}
       ${instructions(k, d.event.special_instructions, 'Special instructions')}${important}`;
   },
   sample: (variant) => ({
@@ -283,6 +301,7 @@ const shortlisted: EmailDefinition<TicketData> = {
     registrationId: SAMPLE_REG,
     acknowledgeUrl: ackUrl(SAMPLE_REG),
     qrData: JSON.stringify({ registrationId: SAMPLE_REG, name: 'Ayesha Khan' }),
+    profileUrl: 'https://register.gdgkolachi.com/me/sample-token',
   }),
 };
 
@@ -812,7 +831,7 @@ export interface MyEventLinkData {
 const myEventLink: EmailDefinition<MyEventLinkData> = {
   name: 'Sign in to your GDG Kolachi profile',
   description:
-    'Welcome and sign-in email for the attendee profile (My Event): the sign-in button, plus the pass QR of their next in-person event. Sent when an attendee asks for a sign-in link or an organizer emails it from a profile.',
+    'Welcome and sign-in email for the attendee profile (My Event): the sign-in button, plus the pass QR of their next in-person event. Sent when an organizer emails it from a profile.',
   label: 'Your GDG Kolachi profile',
   accent: 'blue',
   header: 'wordmark',

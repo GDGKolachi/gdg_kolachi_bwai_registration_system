@@ -25,7 +25,7 @@ function Stat({ value, label, hint }) {
 
 /**
  * Whether the attendee's GDG Kolachi profile is protected by a password, or
- * can only be opened with the emailed sign-in link.
+ * can only be opened with the emailed profile link.
  */
 function ProfileSecurity({ attendee: a }) {
   const secured = a.has_password;
@@ -39,7 +39,7 @@ function ProfileSecurity({ attendee: a }) {
       <p className="text-xs opacity-80">
         {secured
           ? `Password set${a.password_set_at ? ` ${shortDate(a.password_set_at)}` : ''}. They can sign in with email and password.`
-          : 'No password yet: the profile opens only with the emailed sign-in link.'}
+          : 'No password yet: the profile opens only with the emailed profile link (approval email).'}
         {' '}
         {a.onboarded_at ? `Finished first sign-in ${shortDate(a.onboarded_at)}.` : 'Has not signed in yet.'}
       </p>

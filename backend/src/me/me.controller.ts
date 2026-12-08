@@ -21,7 +21,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Can } from '../auth/decorators/can.decorator';
 import { MeService } from './me.service';
 
-class RequestLinkDto {
+class EmailDto {
   @IsEmail()
   @MaxLength(320)
   email: string;
@@ -80,13 +80,6 @@ const LOGIN_LIMIT = { default: { ttl: 60000, limit: 10 } };
 export class MePublicController {
   constructor(private readonly me: MeService) {}
 
-  @Post('me/request-link')
-  @HttpCode(200)
-  @Throttle(LINK_LIMIT)
-  requestLink(@Body() dto: RequestLinkDto) {
-    return this.me.requestLink(dto.email);
-  }
-
   @Post('me/login')
   @HttpCode(200)
   @Throttle(LOGIN_LIMIT)
@@ -97,7 +90,7 @@ export class MePublicController {
   @Post('me/forgot-password')
   @HttpCode(200)
   @Throttle(LINK_LIMIT)
-  forgotPassword(@Body() dto: RequestLinkDto) {
+  forgotPassword(@Body() dto: EmailDto) {
     return this.me.forgotPassword(dto.email);
   }
 

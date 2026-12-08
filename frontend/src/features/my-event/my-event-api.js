@@ -6,7 +6,6 @@ import api from '../../axios-instance';
  */
 export const myEventApi = {
   get: (token) => api.get(`/public/me/${encodeURIComponent(token)}`).then((res) => res.data),
-  requestLink: (email) => api.post('/public/me/request-link', { email }).then((res) => res.data),
   login: ({ email, password }) => api.post('/public/me/login', { email, password }).then((res) => res.data),
   forgotPassword: (email) => api.post('/public/me/forgot-password', { email }).then((res) => res.data),
   resetPassword: ({ token, password }) =>

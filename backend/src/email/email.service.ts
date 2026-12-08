@@ -139,6 +139,7 @@ export class EmailService {
     event: EmailEvent,
     registrationId: string,
     qrData: string,
+    profileUrl: string | null = null,
   ) {
     if (!this.resend) {
       this.logger.warn('Resend not configured, skipping email');
@@ -152,6 +153,7 @@ export class EmailService {
         registrationId,
         acknowledgeUrl: this.acknowledgeUrl(registrationId),
         qrData,
+        profileUrl,
       },
       event,
     );

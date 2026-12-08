@@ -29,7 +29,7 @@ delete process.env.RESEND_API_KEY;
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { AppModule } = require('../src/app.module');
-const { LINK_REQUEST_MESSAGE } = require('../src/me/me.service');
+const { RESET_REQUEST_MESSAGE } = require('../src/me/me.service');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const noThrottleStorage = {
@@ -321,19 +321,26 @@ describe('My Event and booth self-scan (e2e)', () => {
     }
   });
 
-  it('answers a link request the same way for known and unknown emails', async () => {
-    const known = await http()
+  it('has no public sign-in link endpoint', async () => {
+    await http()
       .post('/api/public/me/request-link')
+      .send({ email: EMAIL })
+      .expect(404);
+  });
+
+  it('answers a password reset request the same way for known and unknown emails', async () => {
+    const known = await http()
+      .post('/api/public/me/forgot-password')
       .send({ email: EMAIL.toUpperCase() })
       .expect(200);
     const unknown = await http()
-      .post('/api/public/me/request-link')
+      .post('/api/public/me/forgot-password')
       .send({ email: `nobody-${unique}@test.example` })
       .expect(200);
-    expect(known.body).toEqual({ message: LINK_REQUEST_MESSAGE });
+    expect(known.body).toEqual({ message: RESET_REQUEST_MESSAGE });
     expect(unknown.body).toEqual(known.body);
     await http()
-      .post('/api/public/me/request-link')
+      .post('/api/public/me/forgot-password')
       .send({ email: 'not-an-email' })
       .expect(400);
   });

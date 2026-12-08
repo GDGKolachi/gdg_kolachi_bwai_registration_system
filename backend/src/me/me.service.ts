@@ -36,14 +36,10 @@ import {
   verifyStationCode,
 } from './me.util';
 
-export const LINK_REQUEST_MESSAGE =
-  'If that email is registered with us, your link is on its way. Check your inbox and spam folder in a minute or two.';
-
 export const RESET_REQUEST_MESSAGE =
   'If that email is registered with us, a link to set a new password is on its way. It works for an hour.';
 
 /** One email per address per this window, whatever the request rate. */
-const LINK_COOLDOWN_MS = 10 * 60_000;
 const RESET_COOLDOWN_MS = 2 * 60_000;
 const BCRYPT_ROUNDS = 10;
 /** Compared against when the email is unknown, so timing does not reveal who has an account. */
@@ -62,7 +58,6 @@ function rowsOf(result: any): any[] {
 @Injectable()
 export class MeService {
   private readonly logger = new Logger(MeService.name);
-  private readonly lastLinkSent = new Map<string, number>();
   private readonly lastResetSent = new Map<string, number>();
 
   constructor(
@@ -229,28 +224,6 @@ export class MeService {
    * Emails the attendee their link. Same answer whether or not the address is
    * registered, so this cannot be used to find out who registered.
    */
-  async requestLink(email: string): Promise<{ message: string }> {
-    const address = (email ?? '').trim().toLowerCase();
-    try {
-      const last = this.lastLinkSent.get(address) ?? 0;
-      if (address && Date.now() - last > LINK_COOLDOWN_MS) {
-        const [attendee] = await this.q(
-          `SELECT id, name, email FROM attendees WHERE lower(email) = $1`,
-          [address],
-        );
-        if (attendee) {
-          this.lastLinkSent.set(address, Date.now());
-          await this.sendWelcome(attendee);
-        }
-      }
-    } catch (err) {
-      this.logger.error(
-        `My Event link request failed: ${(err as Error).message}`,
-      );
-    }
-    return { message: LINK_REQUEST_MESSAGE };
-  }
-
   /**
    * The sign-in email: a welcome to their GDG Kolachi profile, the button
    * into it, and the pass QR of their next in-person event when they hold one.
@@ -346,7 +319,7 @@ export class MeService {
     );
     if (!row?.password_hash || !ok) {
       throw new UnauthorizedException(
-        'That email and password do not match. No password yet? Email yourself a sign-in link instead.',
+        'That email and password do not match. No password yet? Use the set-up link in your approval email.',
       );
     }
     return { token: attendeeToken(row.id) };
@@ -358,9 +331,18 @@ export class MeService {
     try {
       const last = this.lastResetSent.get(address) ?? 0;
       if (address && Date.now() - last > RESET_COOLDOWN_MS) {
+        // Only approved attendees: someone who already has a password, or
+        // holds a shortlisted/confirmed/attended registration. A pending or
+        // rejected registrant cannot use a reset to set a first password.
         const [attendee] = await this.q(
-          `SELECT id, name, email, password_hash FROM attendees WHERE lower(email) = $1`,
-          [address],
+          `SELECT a.id, a.name, a.email, a.password_hash
+             FROM attendees a
+            WHERE lower(a.email) = $1
+              AND (a.password_hash IS NOT NULL OR EXISTS (
+                    SELECT 1 FROM registrations r
+                     WHERE r.attendee_id = a.id AND r.deleted_at IS NULL
+                       AND r.status = ANY($2)))`,
+          [address, SEATED_STATUSES],
         );
         if (attendee) {
           this.lastResetSent.set(address, Date.now());

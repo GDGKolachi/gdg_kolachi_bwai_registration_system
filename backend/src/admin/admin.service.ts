@@ -10,6 +10,7 @@ import { EmailService } from '../email/email.service';
 import { CreditRedemption } from '../entities/credit-redemption.entity';
 import { CreditsService } from '../credits/credits.service';
 import { ActivityService } from '../activity/activity.service';
+import { myEventUrl } from '../me/me.util';
 import {
   ACTIVITY_KIND,
   ACTIVITY_SOURCE,
@@ -473,6 +474,7 @@ export class AdminService {
         registration.event,
         registration.id,
         qrData,
+        await this.profileSetupUrl(registration.attendee_id),
       );
     } else if (newStatus === 'attended') {
       const wasCheckedIn = registration.checked_in;
@@ -496,6 +498,20 @@ export class AdminService {
     }
 
     return registration;
+  }
+
+  /**
+   * The approval email's "set up your password" link: the attendee's profile
+   * link, only while they have no password. Approval is the one way into a
+   * profile for a new attendee (there is no sign-up or emailed sign-in link).
+   */
+  private async profileSetupUrl(attendeeId: string): Promise<string | null> {
+    const rows: Array<{ has_password: boolean }> =
+      await this.attendeeRepo.query(
+        `SELECT password_hash IS NOT NULL AS has_password FROM attendees WHERE id = $1`,
+        [attendeeId],
+      );
+    return rows[0] && !rows[0].has_password ? myEventUrl(attendeeId) : null;
   }
 
   // Send a reminder email (entry pass + event instructions + admin's custom message)
