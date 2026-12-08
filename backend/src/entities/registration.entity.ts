@@ -16,6 +16,10 @@ export class Registration {
   @Column('text', { nullable: true })
   motivation: string | null;
 
+  /** Answers to the event's extra_questions: question id -> chosen option. */
+  @Column({ type: 'jsonb', nullable: true })
+  extra_answers: Record<string, string> | null;
+
   @Column({ default: 'pending' })
   status: string;
 

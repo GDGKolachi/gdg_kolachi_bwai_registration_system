@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  normalizeExtraQuestions,
+  checkExtraAnswers,
   normalizeAssessmentConfig,
   normalizeFormFields,
   publicAssessment,
@@ -148,5 +150,55 @@ describe('normalizeFormFields', () => {
 
   it('leaves untouched fields alone', () => {
     expect(normalizeFormFields({ title: 'x' } as any)).toEqual({ title: 'x' });
+  });
+});
+
+describe('extra questions', () => {
+  const rawQuestions = [
+    {
+      id: 'pay',
+      label: 'Do you receive cross-border payments?',
+      options: ['Yes', 'No'],
+    },
+    { label: 'How?', options: ['Clients', ' Marketplaces ', ''] },
+  ];
+
+  it('normalises labels, options and ids, and clears when empty', () => {
+    const qs = normalizeExtraQuestions(rawQuestions)!;
+    expect(qs).toEqual([
+      {
+        id: 'pay',
+        label: 'Do you receive cross-border payments?',
+        options: ['Yes', 'No'],
+      },
+      { id: 'x2', label: 'How?', options: ['Clients', 'Marketplaces'] },
+    ]);
+    expect(normalizeExtraQuestions([])).toBeNull();
+    expect(normalizeExtraQuestions(null)).toBeNull();
+  });
+
+  it('rejects a question with fewer than two options or duplicates', () => {
+    expect(() =>
+      normalizeExtraQuestions([{ label: 'Q', options: ['Only'] }]),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      normalizeExtraQuestions([{ label: 'Q', options: ['A', 'A'] }]),
+    ).toThrow(BadRequestException);
+    expect(() => normalizeExtraQuestions('nope')).toThrow(BadRequestException);
+  });
+
+  it('requires a valid answer to every question', () => {
+    const qs = normalizeExtraQuestions(rawQuestions)!;
+    expect(checkExtraAnswers(qs, { pay: 'Yes', x2: 'Clients' })).toEqual({
+      pay: 'Yes',
+      x2: 'Clients',
+    });
+    expect(() => checkExtraAnswers(qs, { pay: 'Yes' })).toThrow(
+      BadRequestException,
+    );
+    expect(() =>
+      checkExtraAnswers(qs, { pay: 'Maybe', x2: 'Clients' }),
+    ).toThrow(BadRequestException);
+    expect(checkExtraAnswers(null, { anything: 'x' })).toBeNull();
   });
 });

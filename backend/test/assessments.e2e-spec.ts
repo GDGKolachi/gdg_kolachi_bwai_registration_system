@@ -295,9 +295,68 @@ describe('Per-event registration form: hiring assessment (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
     expect(csv.text.split('\n')[0]).toContain(
-      'Motivation,Hiring Score,Hiring Answers,Status',
+      'Motivation,Extra Answers,Hiring Score,Hiring Answers,Status',
     );
     expect(csv.text).toContain('"2/2"');
+  });
+
+  it("requires the event's extra questions from every registrant and stores the answers", async () => {
+    const extra = [
+      {
+        id: 'cross_border',
+        label: 'Do you currently receive cross-border payments?',
+        options: ['Yes', 'No, but I expect to in the future', 'No'],
+      },
+    ];
+    await request(app.getHttpServer())
+      .patch(`/api/admin/events/${eventId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ extra_questions: extra })
+      .expect(200);
+    const pub = await request(app.getHttpServer())
+      .get(`/api/events/${eventId}`)
+      .expect(200);
+    expect(pub.body.extra_questions).toEqual(extra);
+
+    await request(app.getHttpServer())
+      .post('/api/registrations')
+      .send(attendee())
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/registrations')
+      .send(attendee({ extra_answers: { cross_border: 'Sometimes' } }))
+      .expect(400);
+    const ok = await request(app.getHttpServer())
+      .post('/api/registrations')
+      .send(
+        attendee({
+          name: 'Extra Answerer',
+          extra_answers: { cross_border: 'Yes' },
+        }),
+      )
+      .expect(201);
+    const rows = await db.query(
+      `SELECT extra_answers FROM registrations WHERE id = $1`,
+      [ok.body.id],
+    );
+    expect(rows[0].extra_answers).toEqual({ cross_border: 'Yes' });
+
+    const csv = await request(app.getHttpServer())
+      .get(`/api/admin/registrations/export?event_id=${eventId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(csv.text.split('\n')[0]).toContain(
+      'Motivation,Extra Answers,Hiring Score',
+    );
+    expect(csv.text).toContain(
+      'Do you currently receive cross-border payments? Yes',
+    );
+
+    await request(app.getHttpServer())
+      .patch(`/api/admin/events/${eventId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ extra_questions: [] })
+      .expect(200);
   });
 
   it('ignores a submitted assessment once the event turns the option off', async () => {

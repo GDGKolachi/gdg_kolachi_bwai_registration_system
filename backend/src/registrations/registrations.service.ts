@@ -9,7 +9,7 @@ import { Team } from '../entities/team.entity';
 import { TeamMember } from '../entities/team-member.entity';
 import { TeamFormationConfig } from '../entities/team-formation-config.entity';
 import { AssessmentResponse } from '../entities/assessment-response.entity';
-import { scoreAnswers } from '../assessments/assessment.util';
+import { scoreAnswers, checkExtraAnswers } from '../assessments/assessment.util';
 import { CreateRegistrationDto } from './dto/create-registration.dto';
 import { CreateTeamRegistrationDto } from './dto/create-team-registration.dto';
 import {
@@ -158,6 +158,9 @@ export class RegistrationsService {
       assessment = scoreAnswers(event.assessment, dto.assessment.answers);
     }
 
+    // Extra questions are required for everyone when the event defines them.
+    const extraAnswers = checkExtraAnswers(event.extra_questions, dto.extra_answers);
+
     let attendee = await this.attendeeRepo.findOne({ where: { email: dto.email } });
     if (attendee) {
       await this.assertNotAlreadyRegisteredForType(this.registrationRepo.manager, attendee.id, event);
@@ -188,6 +191,7 @@ export class RegistrationsService {
       attendee_id: attendee.id,
       event_id: dto.event_id,
       motivation: isCommunityLounge ? null : (dto.motivation ?? null),
+      extra_answers: extraAnswers,
       status: 'pending',
       domain: isHackathon ? dto.domain : null,
       track: isCommunityLounge ? dto.track : null,
@@ -714,7 +718,7 @@ export class RegistrationsService {
       registrations = registrations.filter(r => idSet.has(r.id));
     }
     const header =
-      'ID,Name,Email,Phone,Organization,GitHub,LinkedIn,CNIC,Gender,Best Describes You,Domain,Track,Slot,Role Bucket,Mode,Is Captain,Years Experience,Prior Hackathons,Skills,AI Experience,Portfolio,Best Project,Ambassador,Motivation,Hiring Score,Hiring Answers,Status,Acknowledged,Checked In,Registered At,Credits Email,Credits Redeemed At\n';
+      'ID,Name,Email,Phone,Organization,GitHub,LinkedIn,CNIC,Gender,Best Describes You,Domain,Track,Slot,Role Bucket,Mode,Is Captain,Years Experience,Prior Hackathons,Skills,AI Experience,Portfolio,Best Project,Ambassador,Motivation,Extra Answers,Hiring Score,Hiring Answers,Status,Acknowledged,Checked In,Registered At,Credits Email,Credits Redeemed At\n';
     const creditRows: Array<{
       registration_id: string;
       email_status: string;
@@ -726,8 +730,8 @@ export class RegistrationsService {
     const creditsByReg = new Map(creditRows.map((c) => [c.registration_id, c]));
     const hiringRows = await this.assessmentRepo.find({ where: { event_id: eventId } });
     const hiringByReg = new Map(hiringRows.map((h) => [h.registration_id, h]));
-    const hiringQuestions = (await this.eventRepo.findOne({ where: { id: eventId } }))?.assessment
-      ?.questions ?? [];
+    const hiringEvent = await this.eventRepo.findOne({ where: { id: eventId } });
+    const hiringQuestions = hiringEvent?.assessment?.questions ?? [];
     const rows = registrations
       .map((r) => {
         const a = r.attendee;
@@ -737,6 +741,12 @@ export class RegistrationsService {
         const skills = (r.skills || []).join('; ');
         const credit = creditsByReg.get(r.id);
         const hiring = hiringByReg.get(r.id);
+        const extraAnswers = hiringEvent?.extra_questions?.length && r.extra_answers
+          ? hiringEvent.extra_questions
+              .map((q) => `${q.label} ${r.extra_answers?.[q.id] ?? ''}`)
+              .join(' | ')
+              .replace(/"/g, '""')
+          : '';
         const hiringScore = hiring ? `${hiring.score}/${hiring.max_score}` : '';
         const hiringAnswers = hiring
           ? hiringQuestions
@@ -750,7 +760,7 @@ export class RegistrationsService {
               .replace('T', ' ')
               .replace(/\.\d{3}Z$/, ' UTC')
           : '';
-        return `"${r.id}","${a?.name}","${a?.email}","${a?.phone}","${a?.university_org}","${a?.github || ''}","${a?.linkedin || ''}","${a?.cnic || ''}","${a?.gender || ''}","${a?.best_describes_you || ''}","${r.domain || ''}","${r.track || ''}","${r.slot || ''}","${r.role_bucket || ''}","${r.registration_mode || ''}","${r.is_captain}","${r.years_experience || ''}","${r.prior_hackathons || ''}","${skills.replace(/"/g, '""')}","${r.ai_experience || ''}","${(r.portfolio_url || '').replace(/"/g, '""')}","${(r.best_project || '').replace(/"/g, '""')}","${(r.ambassador || '').replace(/"/g, '""')}","${(r.motivation || '').replace(/"/g, '""')}","${hiringScore}","${hiringAnswers}","${r.status}","${r.acknowledged}","${r.checked_in}","${registeredAt}","${credit?.email_status || ''}","${creditsRedeemedAt}"`;
+        return `"${r.id}","${a?.name}","${a?.email}","${a?.phone}","${a?.university_org}","${a?.github || ''}","${a?.linkedin || ''}","${a?.cnic || ''}","${a?.gender || ''}","${a?.best_describes_you || ''}","${r.domain || ''}","${r.track || ''}","${r.slot || ''}","${r.role_bucket || ''}","${r.registration_mode || ''}","${r.is_captain}","${r.years_experience || ''}","${r.prior_hackathons || ''}","${skills.replace(/"/g, '""')}","${r.ai_experience || ''}","${(r.portfolio_url || '').replace(/"/g, '""')}","${(r.best_project || '').replace(/"/g, '""')}","${(r.ambassador || '').replace(/"/g, '""')}","${(r.motivation || '').replace(/"/g, '""')}","${extraAnswers}","${hiringScore}","${hiringAnswers}","${r.status}","${r.acknowledged}","${r.checked_in}","${registeredAt}","${credit?.email_status || ''}","${creditsRedeemedAt}"`;
       })
       .join('\n');
     return header + rows;
