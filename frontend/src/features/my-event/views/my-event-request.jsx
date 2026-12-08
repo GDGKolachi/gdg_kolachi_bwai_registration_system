@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { apiMessage, myEventApi, rememberToken } from '../my-event-api';
 
@@ -16,8 +16,13 @@ const MODES = {
  * The reset request answers the same for every address, so this page cannot
  * reveal who is registered.
  */
+/** Where to go after signing in: only a station (form or booth) on this site. */
+const safeNext = (next) => (next && /^\/station\/[^/?#]+$/.test(next) ? next : null);
+
 export default function MyEventRequest({ expired = false }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
   const [mode, setMode] = useState('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +48,7 @@ export default function MyEventRequest({ expired = false }) {
       if (mode === 'password') {
         const { token } = await login.mutateAsync({ email: address, password });
         rememberToken(token);
-        navigate(`/me/${token}`, { replace: true });
+        navigate(next ?? `/me/${token}`, { replace: true });
       } else {
         setMessage((await forgot.mutateAsync(address)).message);
       }
@@ -62,7 +67,9 @@ export default function MyEventRequest({ expired = false }) {
         <p className="mt-1 text-sm text-slate-600">
           {mode === 'password' && (expired
             ? 'Sign in again with your email and password.'
-            : 'Your entry pass, the agenda, live updates and everything you have done at GDG Kolachi events.')}
+            : next
+              ? 'Sign in to continue. You will go straight back to where you scanned.'
+              : 'Your entry pass, the agenda, live updates and everything you have done at GDG Kolachi events.')}
           {mode === 'forgot' && 'Enter the email you registered with and we will send you a link to choose a new password.'}
         </p>
       </header>

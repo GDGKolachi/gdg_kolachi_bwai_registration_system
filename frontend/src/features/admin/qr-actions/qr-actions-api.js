@@ -21,6 +21,10 @@ export const qrActionsApi = {
   hackathonCheckin: (registrationId) =>
     api.post(`/admin/hackathon-checkin/${registrationId}`, { source: 'qr' }).then((res) => res.data),
   station: (id) => api.get(`/admin/qr-actions/${id}/station`).then((res) => res.data),
+  /** Form actions: every response, with who sent it. */
+  responses: (id) => api.get(`/admin/qr-actions/${id}/responses`).then((res) => res.data),
+  /** The event's forms with response counts. */
+  eventForms: (eventId) => api.get(`/admin/events/${eventId}/forms`).then((res) => res.data),
   voidScan: (entryId, reason) =>
     api.post(`/admin/qr-actions/scans/${entryId}/void`, { reason }).then((res) => res.data),
 };

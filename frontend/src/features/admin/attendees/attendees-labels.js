@@ -20,6 +20,7 @@ const SOURCE = {
   email_link: 'email link',
   credits_page: 'credits page',
   exception: 'exception approval',
+  station_self_scan: 'attendee’s phone (station QR)',
   backfill: 'earlier records',
 };
 
@@ -71,12 +72,15 @@ export function describeActivity(entry) {
       return 'Exception refused';
     case 'qr_action.scan': {
       const name = entry.action_name ?? m.action_name ?? 'Action';
-      if (entry.result === 'accepted') return `${name}${m.points ? ` (+${m.points})` : ''}`;
+      const isForm = (entry.action_type ?? m.action_type) === 'form';
+      if (entry.result === 'accepted') return `${isForm ? `Submitted form “${name}”` : name}${m.points ? ` (+${m.points})` : ''}`;
       if (entry.result === 'duplicate') return `${name}: already done`;
       return `${name}: not allowed`;
     }
     case 'qr_action.voided':
       return `Scan voided${entry.reason ? `: ${entry.reason}` : ''}`;
+    case 'qr_action.form_updated':
+      return `Edited answers to “${entry.action_name ?? m.action_name ?? 'form'}”${m.revision ? ` (version ${m.revision})` : ''}`;
     default:
       return entry.kind;
   }

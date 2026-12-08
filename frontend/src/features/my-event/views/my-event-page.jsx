@@ -9,6 +9,7 @@ import AccountSection from '../components/account-section';
 import { OUTCOME_TEXT } from '../use-my-registrations';
 import { AgendaTab, TabBar, TodayTab, UpdatesTab } from '../components/event-day-tabs';
 import { focusEvent, markUpdatesSeen, unreadCount, useEventClock } from '../event-day';
+import AnswerList from '../../../shared/forms/AnswerList';
 
 const OUTCOME_STYLE = {
   attended: 'bg-emerald-50 text-emerald-900 ring-emerald-200',
@@ -51,8 +52,36 @@ function Pass({ entry }) {
   );
 }
 
+/** Forms they sent at one event (feedback, project submissions), with their answers. */
+function Submissions({ forms }) {
+  if (!forms?.length) return null;
+  return (
+    <details className="mt-3 text-sm">
+      <summary className="cursor-pointer text-xs font-semibold text-slate-600">Your submissions ({forms.length})</summary>
+      <ul className="mt-2 space-y-3">
+        {forms.map((f) => (
+          <li key={f.id} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+            <div className="mb-2 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold text-slate-900">{f.name}</p>
+                <p className="text-xs text-slate-500">
+                  Sent {timeText(f.submitted_at)}{f.updated_at ? ` · edited ${timeText(f.updated_at)}` : ''}
+                </p>
+              </div>
+              {f.edit_path && (
+                <Link to={f.edit_path} className="shrink-0 text-xs font-semibold text-gdg-blue">Edit</Link>
+              )}
+            </div>
+            <AnswerList answers={f.answers} compact />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function History({ entry }) {
-  const { event, outcome, activities, history, team } = entry;
+  const { event, outcome, activities, history, team, forms } = entry;
   return (
     <article className="ui-card p-4">
       <div className="flex items-start justify-between gap-3">
@@ -74,6 +103,7 @@ function History({ entry }) {
           ))}
         </div>
       )}
+      <Submissions forms={forms} />
       {history.length > 0 && (
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer text-xs font-semibold text-slate-600">Timeline ({history.length})</summary>

@@ -83,6 +83,25 @@ describe('toPublicEntry (what attendees see of their history)', () => {
     ...extra,
   });
 
+  it('words form submissions and edits', () => {
+    expect(
+      toPublicEntry(
+        row('qr_action.scan', {
+          action_name: 'Project submission',
+          metadata: { action_type: 'form', points: 10 },
+        }) as any,
+      )?.text,
+    ).toBe('Submitted “Project submission” (+10)');
+    expect(
+      toPublicEntry(
+        row('qr_action.form_updated', {
+          result: 'info',
+          action_name: 'Feedback',
+        }) as any,
+      )?.text,
+    ).toBe('Updated your answers to “Feedback”');
+  });
+
   it('shows their own milestones in plain words', () => {
     expect(toPublicEntry(row('registration.created'))?.text).toBe(
       'You registered',

@@ -83,6 +83,25 @@ export class QrActionsController {
     return this.actions.scans(id, limit ? parseInt(limit, 10) || 50 : 50);
   }
 
+  /** Every response to one form action. */
+  @Can('qr_actions.manage', 'attendees.view')
+  @Get('qr-actions/:id/responses')
+  async responses(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    assertEventAccess(req.user, await this.actions.eventIdOf(id));
+    return this.actions.responses(id);
+  }
+
+  /** The event's forms and how many answered each. */
+  @Can('qr_actions.manage', 'attendees.view')
+  @Get('events/:eventId/forms')
+  eventForms(
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+    @Req() req: any,
+  ) {
+    assertEventAccess(req.user, eventId);
+    return this.actions.eventForms(eventId);
+  }
+
   @Can('qr_actions.manage')
   @Patch('qr-actions/:id')
   update(

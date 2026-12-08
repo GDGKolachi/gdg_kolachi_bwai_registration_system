@@ -9,6 +9,8 @@ export const QR_ACTION_TYPES = [
   'meal',
   'raffle',
   'volunteer_shift',
+  /** Attendee scans the station QR and fills a form (feedback, submissions). */
+  'form',
   'custom',
 ] as const;
 export type QrActionType = (typeof QR_ACTION_TYPES)[number];
@@ -82,6 +84,7 @@ export function defaultRules(type: QrActionType): QrActionRules {
     scanner_roles: [...ADMIN_ROLES],
     require_checked_in: type !== 'check_in',
     prerequisites: [],
-    self_scan: false,
+    // A form is filled in by the attendee on their own phone.
+    self_scan: type === 'form',
   };
 }

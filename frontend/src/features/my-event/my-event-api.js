@@ -19,11 +19,21 @@ export const myEventApi = {
       .then((res) => res.data),
   markOnboarded: (token) => api.post(`/public/me/${encodeURIComponent(token)}/onboarded`).then((res) => res.data),
   station: (code) => api.get(`/public/stations/${encodeURIComponent(code)}`).then((res) => res.data),
-  scanStation: (token, code, clientScanId) =>
+  scanStation: (token, code, clientScanId, answers) =>
     api
       .post(`/public/me/${encodeURIComponent(token)}/stations/${encodeURIComponent(code)}/scan`, {
         client_scan_id: clientScanId,
+        ...(answers ? { answers } : {}),
       })
+      .then((res) => res.data),
+  /** Form stations: this attendee's earlier responses, newest first. */
+  stationResponses: (token, code) =>
+    api
+      .get(`/public/me/${encodeURIComponent(token)}/stations/${encodeURIComponent(code)}/responses`)
+      .then((res) => res.data),
+  updateResponse: (token, responseId, answers) =>
+    api
+      .post(`/public/me/${encodeURIComponent(token)}/responses/${encodeURIComponent(responseId)}`, { answers })
       .then((res) => res.data),
 };
 

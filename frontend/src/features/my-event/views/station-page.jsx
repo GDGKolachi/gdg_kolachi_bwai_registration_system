@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { myEventApi, newScanId, rememberedToken, scanMessage } from '../my-event-api';
+import StationForm from '../components/station-form';
 
 const STYLE = {
   accepted: 'bg-emerald-50 text-emerald-950 ring-emerald-300',
@@ -11,6 +12,11 @@ const STYLE = {
 
 /** Why a station is not taking scans, in the attendee's terms. */
 function closedCopy(station) {
+  if (station.type === 'form') {
+    if (station.state === 'draft') return { title: 'Not open yet', body: 'This form has not opened. Check back later in the event.' };
+    if (station.state === 'paused') return { title: 'Paused for a moment', body: 'This form is paused for now. Try again in a few minutes.' };
+    return { title: 'This form is closed', body: 'It is no longer taking responses. Thanks!' };
+  }
   if (station.state === 'paused') {
     return {
       title: 'Paused for a moment',
@@ -48,7 +54,7 @@ export default function StationPage() {
   const failure = record.error?.response?.data?.message;
 
   return (
-    <div className="mx-auto w-full max-w-md px-1 py-8 sm:py-14">
+    <div className={`mx-auto w-full ${station?.type === 'form' && station.open ? 'max-w-2xl' : 'max-w-md'} px-1 py-8 sm:py-14`}>
       {isLoading ? (
         <p className="text-center text-sm text-slate-500">Loading…</p>
       ) : error ? (
@@ -60,6 +66,7 @@ export default function StationPage() {
         <div className="ui-card p-6 text-center">
           <p className="text-xs font-semibold text-slate-500">{station.event_title}</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{station.name}</h1>
+          {station.description && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{station.description}</p>}
 
           {!station.open ? (
             <div className="mt-5 rounded-xl bg-amber-50 p-4 text-amber-950 ring-2 ring-amber-300" role="status">
@@ -68,9 +75,11 @@ export default function StationPage() {
             </div>
           ) : !token ? (
             <div className="mt-4 space-y-3 text-sm text-slate-600">
-              <p>Open your <strong>My Event</strong> link on this phone first, then scan this code again.</p>
-              <Link to="/me" className="ui-btn-primary block py-3 no-underline">Get my link</Link>
+              <p>Sign in to your GDG Kolachi profile on this phone to {station.type === 'form' ? 'fill this form' : 'record your visit'}.</p>
+              <Link to={`/me?next=${encodeURIComponent(`/station/${code}`)}`} className="ui-btn-primary block py-3 no-underline">Sign in</Link>
             </div>
+          ) : station.type === 'form' ? (
+            <StationForm station={station} code={code} token={token} />
           ) : result || failure ? (
             <div className={`mt-5 rounded-xl p-4 text-base font-semibold ring-2 ${STYLE[result?.result] ?? STYLE.rejected}`} role="status">
               {result ? scanMessage(result) : failure}

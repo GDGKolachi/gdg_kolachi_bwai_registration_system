@@ -9,6 +9,7 @@ export const ACTION_TYPES = [
   { value: 'meal', label: 'Meal', hint: 'Needs check-in first by default.' },
   { value: 'raffle', label: 'Raffle / game entry', hint: 'Often gated by booth stamps.' },
   { value: 'volunteer_shift', label: 'Volunteer shift', hint: 'Scan a volunteer at the start of a shift.' },
+  { value: 'form', label: 'Form', hint: 'Attendees scan the station QR and fill a form: feedback, hackathon or project submissions.' },
   { value: 'custom', label: 'Custom', hint: 'Anything else.' },
 ];
 
@@ -44,7 +45,8 @@ export function defaultRules(type) {
     // Fixed by type on the server: check-in unlocks every other action.
     require_checked_in: type !== 'check_in',
     prerequisites: [],
-    self_scan: false,
+    // A form is always filled in by the attendee on their own phone.
+    self_scan: type === 'form',
   };
 }
 

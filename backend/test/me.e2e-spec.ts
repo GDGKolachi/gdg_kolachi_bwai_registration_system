@@ -457,4 +457,207 @@ describe('My Event and booth self-scan (e2e)', () => {
         .expect(400);
     });
   });
+
+  describe('form stations', () => {
+    let formId: string;
+    let code: string;
+    const FORM = {
+      intro: 'Tell us how it went',
+      allow_edit: true,
+      fields: [
+        { id: 'project', type: 'short_text', label: 'Project name', required: true },
+        { id: 'track', type: 'multiple_choice', label: 'Track', options: ['AI', 'Web'], required: true },
+        { id: 'stars', type: 'rating', label: 'Overall', max: 5 },
+      ],
+    };
+    const submit = (body: Record<string, unknown>, expectStatus = 200) =>
+      http()
+        .post(`/api/public/me/${token}/stations/${code}/scan`)
+        .send(body)
+        .expect(expectStatus)
+        .then((r) => r.body);
+    const count = async () =>
+      (
+        await db.query(
+          `SELECT count(*)::int AS n FROM activity_log WHERE action_id = $1`,
+          [formId],
+        )
+      )[0].n as number;
+
+    beforeAll(async () => {
+      // The past event's registration is checked in, which forms need.
+      formId = await createAction(events.past, {
+        name: 'Project submission',
+        type: 'form',
+        points: 5,
+        form: FORM,
+      });
+      code = codeOf((await station(formId)).url);
+    });
+
+    it('needs a valid form to create one', async () => {
+      await http()
+        .post(`/api/admin/events/${events.past}/qr-actions`)
+        .set(as(organizer))
+        .send({ name: 'Empty', type: 'form', form: { fields: [] } })
+        .expect(400);
+      const action = await http()
+        .get(`/api/admin/qr-actions/${formId}`)
+        .set(as(organizer))
+        .expect(200);
+      expect(action.body.rules.self_scan).toBe(true);
+      expect(action.body.form.fields).toHaveLength(3);
+    });
+
+    it('shows the questions on the station page', async () => {
+      const info = await http().get(`/api/public/stations/${code}`).expect(200);
+      expect(info.body).toMatchObject({ type: 'form', open: true, max_per_attendee: 1 });
+      expect(info.body.form.fields.map((f: any) => f.id)).toEqual(['project', 'track', 'stars']);
+    });
+
+    it('is not offered to volunteers, who cannot scan it', async () => {
+      const lookup = await http()
+        .post(`/api/admin/events/${events.past}/scan-lookup`)
+        .set(as(volunteer))
+        .send({ qr_data: regs.past })
+        .expect(200);
+      expect(lookup.body.actions.map((a: any) => a.id)).not.toContain(formId);
+      await http()
+        .post(`/api/admin/qr-actions/${formId}/scan`)
+        .set(as(volunteer))
+        .send({ qr_data: regs.past })
+        .expect(400);
+      const active = await http()
+        .get('/api/admin/qr-actions/active')
+        .set(as(volunteer))
+        .expect(200);
+      expect(active.body.map((a: any) => a.id)).not.toContain(formId);
+    });
+
+    it('checks answers before recording anything', async () => {
+      await submit({}, 400);
+      const missing = await submit({ answers: { track: 'AI' } }, 400);
+      expect(missing.message).toBe('Please answer “Project name”');
+      await submit({ answers: { project: 'X', track: 'Mobile' } }, 400);
+      expect(await count()).toBe(0);
+    });
+
+    let responseId: string;
+    it('records one response against the attendee, then reports duplicates', async () => {
+      const first = await submit({
+        client_scan_id: 'form-0001-abcd',
+        answers: { project: '  Kolachi bot ', track: 'AI', stars: 4 },
+      });
+      expect(first).toMatchObject({ result: 'accepted', activity: { type: 'form' } });
+      responseId = first.response_id;
+      expect(responseId).toBeTruthy();
+
+      const retry = await submit({
+        client_scan_id: 'form-0001-abcd',
+        answers: { project: 'Kolachi bot', track: 'AI' },
+      });
+      expect(retry).toMatchObject({ replay: true, response_id: responseId });
+      const again = await submit({ answers: { project: 'Second', track: 'Web' } });
+      expect(again.result).toBe('duplicate');
+
+      const rows = await db.query(
+        `SELECT attendee_id, registration_id, answers FROM form_responses WHERE action_id = $1`,
+        [formId],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ attendee_id: attendeeId, registration_id: regs.past });
+      expect(rows[0].answers[0]).toEqual({
+        id: 'project',
+        label: 'Project name',
+        type: 'short_text',
+        value: 'Kolachi bot',
+      });
+    });
+
+    it('lets the attendee change their answers, keeping the old ones', async () => {
+      const mine = await http()
+        .get(`/api/public/me/${token}/stations/${code}/responses`)
+        .expect(200);
+      expect(mine.body).toHaveLength(1);
+
+      const updated = await http()
+        .post(`/api/public/me/${token}/responses/${responseId}`)
+        .send({ answers: { project: 'Kolachi bot v2', track: 'Web', stars: 5 } })
+        .expect(200);
+      expect(updated.body.revision).toBe(2);
+      const [rev] = await db.query(
+        `SELECT revision, answers FROM form_response_revisions WHERE response_id = $1`,
+        [responseId],
+      );
+      expect(rev.revision).toBe(1);
+      expect(rev.answers[0].value).toBe('Kolachi bot');
+
+      // Someone else's id is not theirs to edit.
+      await http()
+        .post(`/api/public/me/${token}/responses/00000000-0000-4000-8000-000000000000`)
+        .send({ answers: { project: 'X', track: 'AI' } })
+        .expect(404);
+    });
+
+    it('shows the response on My Event, the profile and the event submissions', async () => {
+      const me = await http().get(`/api/public/me/${token}`).expect(200);
+      const past = me.body.events.find((e: any) => e.event.id === events.past);
+      expect(past.forms).toHaveLength(1);
+      expect(past.forms[0]).toMatchObject({ name: 'Project submission' });
+      expect(past.forms[0].edit_path).toMatch(/^\/station\//);
+      const texts = past.history.map((h: any) => h.text);
+      expect(texts).toContain('Submitted “Project submission” (+5)');
+      expect(texts).toContain('Updated your answers to “Project submission”');
+
+      const profile = await http()
+        .get(`/api/admin/attendees/${attendeeId}`)
+        .set(as(organizer))
+        .expect(200);
+      const entry = profile.body.events.find((e: any) => e.event.id === events.past);
+      expect(entry.forms).toHaveLength(1);
+      expect(entry.forms[0].answers[0].value).toBe('Kolachi bot v2');
+
+      const forms = await http()
+        .get(`/api/admin/events/${events.past}/forms`)
+        .set(as(organizer))
+        .expect(200);
+      expect(forms.body).toEqual([
+        expect.objectContaining({ id: formId, responses: 1, people: 1 }),
+      ]);
+      const list = await http()
+        .get(`/api/admin/qr-actions/${formId}/responses`)
+        .set(as(organizer))
+        .expect(200);
+      expect(list.body.responses).toHaveLength(1);
+      expect(list.body.responses[0]).toMatchObject({
+        attendee_name: 'Hina Siddiqui',
+        revision: 2,
+        voided: false,
+      });
+    });
+
+    it('hides a voided response from the attendee and marks it for organizers', async () => {
+      const [scan] = await db.query(
+        `SELECT activity_id FROM form_responses WHERE id = $1`,
+        [responseId],
+      );
+      await http()
+        .post(`/api/admin/qr-actions/scans/${scan.activity_id}/void`)
+        .set(as(organizer))
+        .send({ reason: 'Duplicate team entry' })
+        .expect(200);
+      const me = await http().get(`/api/public/me/${token}`).expect(200);
+      const past = me.body.events.find((e: any) => e.event.id === events.past);
+      expect(past.forms).toHaveLength(0);
+      await http()
+        .post(`/api/public/me/${token}/responses/${responseId}`)
+        .send({ answers: { project: 'Again', track: 'AI' } })
+        .expect(400);
+      const list = await http()
+        .get(`/api/admin/qr-actions/${formId}/responses`)
+        .set(as(organizer))
+        .expect(200);
+      expect(list.body.responses[0].voided).toBe(true);
+    });
+  });
 });

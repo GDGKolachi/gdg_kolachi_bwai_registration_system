@@ -33,6 +33,23 @@ export function useQrActionScans(id) {
   });
 }
 
+export function useEventForms(eventId) {
+  return useQuery({
+    queryKey: ['qr-actions', 'forms', eventId],
+    queryFn: () => qrActionsApi.eventForms(eventId),
+    enabled: !!eventId,
+  });
+}
+
+export function useFormResponses(actionId) {
+  return useQuery({
+    queryKey: ['qr-actions', 'responses', actionId],
+    queryFn: () => qrActionsApi.responses(actionId),
+    enabled: !!actionId,
+    refetchInterval: 30_000,
+  });
+}
+
 function useInvalidating(mutationFn) {
   const qc = useQueryClient();
   return useMutation({

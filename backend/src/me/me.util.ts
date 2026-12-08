@@ -185,7 +185,8 @@ const STATUS_TEXT: Record<string, string> = {
 export function toPublicEntry(row: ActivityRow): PublicEntry | null {
   const m = row.metadata ?? {};
   const at = row.occurred_at;
-  if (row.result !== 'accepted') return null;
+  if (row.result !== 'accepted' && row.kind !== 'qr_action.form_updated')
+    return null;
   switch (row.kind) {
     case 'registration.created':
       return { kind: row.kind, at, text: 'You registered' };
@@ -215,11 +216,16 @@ export function toPublicEntry(row: ActivityRow): PublicEntry | null {
       if (row.voided) return null;
       const name = row.action_name ?? (m.action_name as string) ?? 'Activity';
       const points = Number(m.points) || 0;
+      const label = m.action_type === 'form' ? `Submitted “${name}”` : name;
       return {
         kind: row.kind,
         at,
-        text: points ? `${name} (+${points})` : name,
+        text: points ? `${label} (+${points})` : label,
       };
+    }
+    case 'qr_action.form_updated': {
+      const name = row.action_name ?? (m.action_name as string) ?? 'a form';
+      return { kind: row.kind, at, text: `Updated your answers to “${name}”` };
     }
     default:
       return null;

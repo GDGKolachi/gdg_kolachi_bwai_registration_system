@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { qrActionsApi } from '../qr-actions-api';
 import toast from 'react-hot-toast';
@@ -45,7 +46,7 @@ function VoidForm({ entryId, isCheckin, onDone }) {
 }
 
 /** The printable QR attendees scan to record this action themselves. */
-function StationQr({ actionId }) {
+function StationQr({ actionId, isForm }) {
   const { data } = useQuery({
     queryKey: ['qr-actions', 'station', actionId],
     queryFn: () => qrActionsApi.station(actionId),
@@ -54,12 +55,22 @@ function StationQr({ actionId }) {
   const file = `station-${data.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
   return (
     <div className="mt-5 rounded-xl bg-white p-3 ring-1 ring-slate-200">
-      <h3 className="text-sm font-semibold text-slate-800">Station QR for self-scan</h3>
+      <h3 className="text-sm font-semibold text-slate-800">{isForm ? 'Form QR' : 'Station QR for self-scan'}</h3>
       <div className="mt-2 flex items-center gap-3">
         <img src={data.qr_data_url} alt={`Station QR for ${data.name}`} className="h-28 w-28 shrink-0 rounded ring-1 ring-slate-200" />
         <div className="min-w-0 text-xs text-slate-500">
-          <p>Print this at the booth. Attendees scan it with their phone camera.</p>
+          <p>
+            {isForm
+              ? 'Show this on a screen or print it. Attendees scan it with their phone camera to open the form. You can also share the link.'
+              : 'Print this at the booth. Attendees scan it with their phone camera.'}
+          </p>
           <a href={data.qr_data_url} download={file} className="mt-2 inline-block font-semibold text-gdg-blue">Download PNG</a>
+          {isForm && (
+            <button type="button" className="ml-3 mt-2 font-semibold text-gdg-blue"
+              onClick={() => navigator.clipboard?.writeText(data.url).then(() => toast.success('Form link copied'))}>
+              Copy link
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -91,7 +102,13 @@ export default function ActionDetailPanel({ actionId }) {
             </div>
           ))}
         </div>
-        {action.rules?.self_scan && <StationQr actionId={action.id} />}
+        {action.type === 'form' && (
+          <Link to={`/admin/submissions?event=${action.event_id}&form=${action.id}`}
+            className="ui-btn-primary mt-4 block text-center no-underline">
+            View {action.counts.accepted} response{action.counts.accepted === 1 ? '' : 's'}
+          </Link>
+        )}
+        {action.rules?.self_scan && <StationQr actionId={action.id} isForm={action.type === 'form'} />}
         <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-800">History</h3>
         <ol className="space-y-1.5 text-sm">
           {[...action.history].reverse().map((h, i) => (

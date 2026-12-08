@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import FormBuilder from './form-builder';
+import { emptyForm } from '../../../../shared/forms/form-schema';
 import {
   ACTION_TYPES,
   REGISTRATION_STATUSES,
@@ -31,7 +33,9 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
     type: action?.type ?? 'booth',
     points: action?.points ?? 0,
     rules: action?.rules ?? defaultRules('booth'),
+    form: action?.form ?? emptyForm(),
   }));
+  const isForm = form.type === 'form';
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -47,7 +51,7 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
       type,
       // A fresh action picks up the new type's defaults; an existing one keeps its rules.
       rules: action
-        ? { ...f.rules, self_scan: type === 'check_in' ? false : f.rules.self_scan }
+        ? { ...f.rules, self_scan: type === 'form' ? true : type === 'check_in' ? false : f.rules.self_scan }
         : defaultRules(type),
     }));
 
@@ -69,6 +73,7 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
         max_per_attendee: Number(form.rules.max_per_attendee) || 0,
         capacity: form.rules.capacity ? Number(form.rules.capacity) : null,
       },
+      ...(isForm ? { form: form.form } : {}),
     });
   };
 
@@ -81,7 +86,7 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
       role="presentation"
     >
       <div
-        className="ui-card max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-b-none rounded-t-2xl p-5 shadow-2xl sm:rounded-2xl sm:p-8"
+        className={`ui-card max-h-[92vh] w-full ${isForm ? 'max-w-3xl' : 'max-w-2xl'} overflow-y-auto rounded-b-none rounded-t-2xl p-5 shadow-2xl sm:rounded-2xl sm:p-8`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -125,7 +130,7 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
           <fieldset className="grid gap-4 sm:grid-cols-3">
             <legend className="sr-only">Limits</legend>
             <div>
-              <label className="ui-label-sentence" htmlFor="qa-max">Times per person</label>
+              <label className="ui-label-sentence" htmlFor="qa-max">{isForm ? 'Responses per person' : 'Times per person'}</label>
               <input id="qa-max" type="number" min={0} max={1000} className="ui-input" value={form.rules.max_per_attendee}
                 onChange={(e) => setRule('max_per_attendee', e.target.value)} />
               <p className="mt-1 text-xs text-slate-500">0 = no limit</p>
@@ -169,6 +174,12 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
             </div>
           </fieldset>
 
+          {isForm && (
+            <FormBuilder form={form.form} hasResponses={hasScans}
+              onChange={(next) => setForm((f) => ({ ...f, form: next }))} />
+          )}
+
+          {!isForm && (
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-slate-800">Who may scan</legend>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -181,14 +192,17 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
               ))}
             </div>
           </fieldset>
-
-          {form.type !== 'check_in' && (
-            <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
-              Only works after the attendee is checked in. Check-in at the entrance unlocks every other action.
-            </p>
           )}
 
           {form.type !== 'check_in' && (
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
+              {isForm
+                ? 'Attendees open the form by scanning its station QR (in the action’s details) after they are checked in. Each response is saved to their profile.'
+                : 'Only works after the attendee is checked in. Check-in at the entrance unlocks every other action.'}
+            </p>
+          )}
+
+          {form.type !== 'check_in' && !isForm && (
             <label className="flex items-start gap-2 text-sm text-slate-700">
               <input type="checkbox" className="mt-0.5" checked={!!form.rules.self_scan}
                 onChange={(e) => setRule('self_scan', e.target.checked)} />

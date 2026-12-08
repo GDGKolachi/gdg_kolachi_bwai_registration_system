@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AnswerList from '../../../../shared/forms/AnswerList';
 import {
   OUTCOME_STYLES,
   RESULT_DOT,
@@ -48,7 +49,7 @@ function eventTotals(actions = []) {
  */
 export default function EventHistoryCard({ entry, open, onToggle }) {
   const [showAll, setShowAll] = useState(false);
-  const { event, registration: r, outcome, team, assessment, credits, actions, timeline } = entry;
+  const { event, registration: r, outcome, team, assessment, credits, actions, timeline, forms = [] } = entry;
   const shown = showAll ? timeline : timeline.slice(-VISIBLE);
   const totals = eventTotals(actions);
   const bodyId = `event-${event.id}-body`;
@@ -111,6 +112,27 @@ export default function EventHistoryCard({ entry, open, onToggle }) {
             </span>
           ))}
         </div>
+      )}
+
+      {forms.length > 0 && (
+        <details className="mx-4 mt-3 rounded-lg bg-slate-50 ring-1 ring-slate-200">
+          <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-800">
+            Form responses ({forms.length})
+          </summary>
+          <ul className="divide-y divide-slate-200 border-t border-slate-200">
+            {forms.map((f) => (
+              <li key={f.id} className="px-3 py-3">
+                <p className={`text-sm font-semibold ${f.voided ? 'text-slate-400 line-through' : 'text-slate-900'}`}>{f.form_name}</p>
+                <p className="mb-2 text-xs text-slate-500">
+                  Sent {timeOf(f.submitted_at)}
+                  {f.revision > 1 ? ` · edited ${f.revision - 1}× (last ${timeOf(f.updated_at)})` : ''}
+                  {f.voided ? ' · voided' : ''}
+                </p>
+                <AnswerList answers={f.answers} compact />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {timeline.length > 0 ? (

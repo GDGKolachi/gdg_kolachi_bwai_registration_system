@@ -21,6 +21,12 @@ describe('normalizeRules', () => {
     expect(normalizeRules('check_in', {}).require_checked_in).toBe(false);
   });
 
+  it('always lets attendees fill a form themselves', () => {
+    expect(normalizeRules('form', undefined).self_scan).toBe(true);
+    expect(normalizeRules('form', { self_scan: false }).self_scan).toBe(true);
+    expect(normalizeRules('booth', undefined).self_scan).toBe(false);
+  });
+
   it('keeps valid values and normalises dates to ISO', () => {
     const r = normalizeRules('raffle', {
       allowed_statuses: ['attended', 'attended'],

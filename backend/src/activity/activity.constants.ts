@@ -27,6 +27,8 @@ export const ACTIVITY_KIND = {
   QR_ACTION_SCAN: 'qr_action.scan',
   /** Cancels an accepted scan (reverses_id points at it). */
   QR_ACTION_VOIDED: 'qr_action.voided',
+  /** An attendee changed their answers to a form action (result info). */
+  QR_ACTION_FORM_UPDATED: 'qr_action.form_updated',
 } as const;
 export type ActivityKind = (typeof ACTIVITY_KIND)[keyof typeof ACTIVITY_KIND];
 

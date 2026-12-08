@@ -198,6 +198,19 @@ export class ProfilesService {
       [attendeeId],
     );
 
+    // Form submissions (feedback, project submissions, ...) at every event.
+    const responses = await this.q(
+      `SELECT fr.id, fr.event_id, fr.action_id, fr.answers, fr.revision, fr.action_version,
+              fr.submitted_at, fr.updated_at, qa.name AS form_name,
+              EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = fr.activity_id) AS voided
+         FROM form_responses fr JOIN qr_actions qa ON qa.id = fr.action_id
+        WHERE fr.attendee_id = $1
+        ORDER BY fr.submitted_at`,
+      [attendeeId],
+    );
+    const formsOf = (eventId: string) =>
+      responses.filter((f) => f.event_id === eventId);
+
     // Events with activity but no registration (e.g. a refused exception request).
     const regEventIds = new Set(registrations.map((r) => r.event_id));
     const extraEventIds = [
@@ -294,6 +307,7 @@ export class ProfilesService {
               }
             : null,
           actions: actionsOf(timeline),
+          forms: formsOf(r.event_id),
           timeline,
         };
       }),
@@ -314,6 +328,7 @@ export class ProfilesService {
         assessment: null,
         credits: null,
         actions: [],
+        forms: formsOf(e.id),
         timeline: byEvent(e.id),
       })),
     ].sort((x, y) =>

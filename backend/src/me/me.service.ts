@@ -29,6 +29,7 @@ import {
   passwordResetUrl,
   readPasswordResetToken,
   resetTokenMatches,
+  stationCode,
   stationCodeFrom,
   stationUrl,
   toPublicEntry,
@@ -120,6 +121,17 @@ export class MeService {
         ORDER BY l.occurred_at, l.recorded_at`,
       [attendeeId],
     );
+    // Their own form submissions (not ones the organizers voided).
+    const responses = await this.q(
+      `SELECT fr.id, fr.event_id, fr.action_id, fr.answers, fr.revision,
+              fr.submitted_at, fr.updated_at, qa.name, qa.state,
+              coalesce((qa.form->>'allow_edit')::boolean, false) AS allow_edit
+         FROM form_responses fr JOIN qr_actions qa ON qa.id = fr.action_id
+        WHERE fr.attendee_id = $1
+          AND NOT EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = fr.activity_id)
+        ORDER BY fr.submitted_at`,
+      [attendeeId],
+    );
 
     let totalPoints = 0;
     let totalActivities = 0;
@@ -186,6 +198,20 @@ export class MeService {
                   }
               : null,
           activities,
+          forms: responses
+            .filter((f) => f.event_id === r.event_id)
+            .map((f) => ({
+              id: f.id,
+              name: f.name,
+              answers: f.answers,
+              submitted_at: f.submitted_at,
+              updated_at: f.revision > 1 ? f.updated_at : null,
+              // Where to change the answers, while the form allows it.
+              edit_path:
+                f.allow_edit && f.state === 'active'
+                  ? `/station/${stationCode(f.action_id)}`
+                  : null,
+            })),
           history: rows.map(toPublicEntry).filter(Boolean),
         };
       }),
@@ -220,10 +246,6 @@ export class MeService {
     };
   }
 
-  /**
-   * Emails the attendee their link. Same answer whether or not the address is
-   * registered, so this cannot be used to find out who registered.
-   */
   /**
    * The sign-in email: a welcome to their GDG Kolachi profile, the button
    * into it, and the pass QR of their next in-person event when they hold one.
@@ -388,15 +410,22 @@ export class MeService {
     if (!actionId)
       throw new NotFoundException('This station code is not valid.');
     const [row] = await this.q(
-      `SELECT qa.name, qa.type, qa.state, qa.rules, e.title AS event_title
+      `SELECT qa.name, qa.description, qa.type, qa.state, qa.rules, qa.form, e.title AS event_title
          FROM qr_actions qa JOIN events e ON e.id = qa.event_id WHERE qa.id = $1`,
       [actionId],
     );
     if (!row)
       throw new NotFoundException('This station is no longer available.');
+    const rules = row.rules ?? {};
     return {
       name: row.name,
+      description: row.description,
       type: row.type,
+      // Form stations: the questions, plus when it closes and how many
+      // submissions a person may make.
+      form: row.type === 'form' ? row.form : null,
+      window_end: rules.window_end ?? null,
+      max_per_attendee: rules.max_per_attendee ?? 1,
       event_title: row.event_title,
       open: row.state === 'active' && row.rules?.self_scan === true,
       // Lets the page say why it is closed: paused, not open yet, ended, or
@@ -406,7 +435,12 @@ export class MeService {
     };
   }
 
-  async scanStation(token: string, code: string, clientScanId?: string) {
+  async scanStation(
+    token: string,
+    code: string,
+    clientScanId?: string,
+    answers?: unknown,
+  ) {
     const attendeeId = this.attendeeFrom(token);
     const actionId = verifyStationCode(stationCodeFrom(code));
     if (!actionId)
@@ -415,14 +449,29 @@ export class MeService {
       actionId,
       attendeeId,
       clientScanId,
+      answers,
     );
     return {
       result: res.result,
       reason: res.reason,
       replay: res.replay,
+      response_id: res.response_id,
       activity: { name: res.action.name, type: res.action.type },
       counts: res.counts,
     };
+  }
+
+  async stationResponses(token: string, code: string) {
+    const attendeeId = this.attendeeFrom(token);
+    const actionId = verifyStationCode(stationCodeFrom(code));
+    if (!actionId)
+      throw new NotFoundException('That is not a GDG Kolachi station code.');
+    return this.qrActions.myResponses(actionId, attendeeId);
+  }
+
+  async updateResponse(token: string, responseId: string, answers: unknown) {
+    const attendeeId = this.attendeeFrom(token);
+    return this.qrActions.updateFormResponse(responseId, attendeeId, answers);
   }
 
   // ------------------------------------------------------------------ admin

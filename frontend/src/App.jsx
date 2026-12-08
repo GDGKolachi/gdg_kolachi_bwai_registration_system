@@ -26,6 +26,7 @@ import HackathonCheckinView from './features/admin/hackathon-checkin/views/hacka
 import TeamsManagement from './features/admin/teams/views/teams-management';
 import AssessmentResponses from './features/admin/assessments/views/assessment-responses';
 import QrActionsManager from './features/admin/qr-actions/views/qr-actions-manager';
+import FormSubmissions from './features/admin/qr-actions/views/form-submissions';
 import ActionScanner from './features/admin/qr-actions/views/action-scanner';
 import AttendeeDirectory from './features/admin/attendees/views/attendee-directory';
 import AttendeeProfile from './features/admin/attendees/views/attendee-profile';
@@ -114,6 +115,7 @@ function App() {
         <Route path="event-day" element={<AuthGate need={['events.manage', 'communications.send']}><EventDayAdmin /></AuthGate>} />
         <Route path="qr-actions" element={<AuthGate need={['qr_actions.manage']}><QrActionsManager /></AuthGate>} />
         <Route path="action-scan" element={<AuthGate need={['checkin.scan']}><ActionScanner /></AuthGate>} />
+        <Route path="submissions" element={<AuthGate need={['qr_actions.manage', 'attendees.view']}><FormSubmissions /></AuthGate>} />
         <Route path="attendees" element={<AuthGate need={['attendees.view']}><AttendeeDirectory /></AuthGate>} />
         <Route path="attendees/:id" element={<AuthGate need={['attendees.view']}><AttendeeProfile /></AuthGate>} />
         <Route path="talent-pools" element={<AuthGate need={['attendees.view']}><TalentPools /></AuthGate>} />

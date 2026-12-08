@@ -29,6 +29,7 @@ import {
   parsePass,
 } from './qr-actions.rules';
 import { CreateQrActionDto, UpdateQrActionDto } from './dto';
+import { FormDefinition, checkAnswers, normalizeForm } from './qr-forms';
 
 export interface Scanner {
   id: string;
@@ -53,6 +54,23 @@ const REG_SELECT = `SELECT r.id, r.attendee_id, r.event_id, r.status, r.checked_
 const LIVE_SCANS = `
   l.kind = 'qr_action.scan' AND l.result = 'accepted'
   AND NOT EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = l.id)`;
+
+/**
+ * The form a `form` action carries: validated from the request, or the
+ * current one when the request leaves it out. Other types carry none.
+ */
+function formFor(
+  type: QrActionType,
+  input: unknown,
+  current: FormDefinition | null,
+): FormDefinition | null {
+  if (type !== 'form') return null;
+  if (input === undefined && current) return current;
+  return normalizeForm(input);
+}
+
+/** A response's own accepted scan, unless an organizer voided it. */
+const RESPONSE_VOIDED = `EXISTS (SELECT 1 FROM activity_log v WHERE v.reverses_id = fr.activity_id)`;
 
 @Injectable()
 export class QrActionsService {
@@ -87,7 +105,7 @@ export class QrActionsService {
     return this.q(
       `SELECT qa.id, qa.name, qa.type, qa.event_id, qa.rules, e.title AS event_title, e.date AS event_date
          FROM qr_actions qa JOIN events e ON e.id = qa.event_id
-        WHERE qa.state = 'active'
+        WHERE qa.state = 'active' AND qa.type <> 'form'
         ORDER BY e.date DESC, e.title, qa.name`,
     );
   }
@@ -177,6 +195,7 @@ export class QrActionsService {
       state: action.state,
       rules: action.rules,
       points: action.points,
+      form: action.form ?? null,
     };
     await this.q(
       `INSERT INTO qr_action_history (action_id, version, change, snapshot, changed_by)
@@ -197,12 +216,13 @@ export class QrActionsService {
     if (!event) throw new NotFoundException('Event not found');
     const type = dto.type as QrActionType;
     const rules = normalizeRules(type, dto.rules);
+    const form = formFor(type, dto.form, null);
     await this.assertPrerequisites(eventId, rules);
 
     return this.db.transaction(async (m) => {
       const [action] = await this.q(
-        `INSERT INTO qr_actions (event_id, name, description, type, rules, points, created_by)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7) RETURNING *`,
+        `INSERT INTO qr_actions (event_id, name, description, type, rules, points, created_by, form)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb) RETURNING *`,
         [
           eventId,
           dto.name.trim(),
@@ -211,6 +231,7 @@ export class QrActionsService {
           JSON.stringify(rules),
           dto.points ?? 0,
           adminId,
+          form ? JSON.stringify(form) : null,
         ],
         m,
       );
@@ -243,10 +264,11 @@ export class QrActionsService {
           ? normalizeRules(type, { ...current.rules, ...(dto.rules ?? {}) }, id)
           : current.rules;
       await this.assertPrerequisites(current.event_id, rules, m);
+      const form = formFor(type, dto.form, current.form);
 
       const [action] = await this.q(
         `UPDATE qr_actions SET name = $2, description = $3, type = $4, rules = $5::jsonb,
-                points = $6, version = version + 1, updated_at = now()
+                points = $6, form = $7::jsonb, version = version + 1, updated_at = now()
           WHERE id = $1 RETURNING *`,
         [
           id,
@@ -257,6 +279,7 @@ export class QrActionsService {
           type,
           JSON.stringify(rules),
           dto.points ?? current.points,
+          form ? JSON.stringify(form) : null,
         ],
         m,
       );
@@ -349,7 +372,7 @@ export class QrActionsService {
               count(l.id)::int AS total
          FROM qr_actions qa
          LEFT JOIN activity_log l ON l.action_id = qa.id AND ${LIVE_SCANS}
-        WHERE qa.event_id = $1 AND qa.state = 'active'
+        WHERE qa.event_id = $1 AND qa.state = 'active' AND qa.type <> 'form'
         GROUP BY qa.id
         ORDER BY qa.created_at`,
       [eventId, reg.id],
@@ -473,7 +496,12 @@ export class QrActionsService {
    * (My Event page). Uses their registration for the action's event; the
    * engine refuses unless the action allows self-scan.
    */
-  async selfScan(actionId: string, attendeeId: string, clientScanId?: string) {
+  async selfScan(
+    actionId: string,
+    attendeeId: string,
+    clientScanId?: string,
+    answers?: unknown,
+  ) {
     const [action] = await this.q(
       `SELECT event_id FROM qr_actions WHERE id = $1`,
       [actionId],
@@ -493,6 +521,7 @@ export class QrActionsService {
       role: ATTENDEE_SCANNER,
       source: ACTIVITY_SOURCE.STATION_SELF_SCAN,
       dedupeKey: clientScanId ? `self:${actionId}:${clientScanId}` : null,
+      answers,
     });
   }
 
@@ -505,6 +534,8 @@ export class QrActionsService {
       role: string;
       source: ActivitySource;
       dedupeKey: string | null;
+      /** Form actions only: the attendee's answers, by question id. */
+      answers?: unknown;
     },
   ) {
     const registrationId = reg.id as string;
@@ -515,12 +546,35 @@ export class QrActionsService {
 
       if (dedupeKey) {
         const [prior] = await this.q(
-          `SELECT id, result, reason FROM activity_log WHERE dedupe_key = $1`,
+          `SELECT l.id, l.result, l.reason, fr.id AS response_id
+             FROM activity_log l LEFT JOIN form_responses fr ON fr.activity_id = l.id
+            WHERE l.dedupe_key = $1`,
           [dedupeKey],
           m,
         );
         if (prior)
-          return { action, entryId: prior.id, decision: prior, replay: true };
+          return {
+            action,
+            entryId: prior.id,
+            decision: prior,
+            replay: true,
+            responseId: (prior.response_id as string | null) ?? null,
+          };
+      }
+
+      // A form is filled in by the attendee: volunteers cannot scan it, and
+      // answers are checked before anything is recorded.
+      let stored: ReturnType<typeof checkAnswers> | null = null;
+      if (action.type === 'form') {
+        if (by.actorType !== 'attendee') {
+          throw new BadRequestException(
+            'Forms are filled in by attendees on their phones, from the station QR',
+          );
+        }
+        if (by.answers === undefined) {
+          throw new BadRequestException('Fill in the form to take part');
+        }
+        stored = checkAnswers(action.form as FormDefinition, by.answers);
       }
 
       const [counts] = await this.q(
@@ -591,11 +645,31 @@ export class QrActionsService {
         dedupeKey,
       });
       const [entry] = await this.q(stmt.sql, stmt.params, m);
+      let responseId: string | null = null;
+      if (stored && entry && decision.result === 'accepted') {
+        const [row] = await this.q(
+          `INSERT INTO form_responses
+             (action_id, activity_id, event_id, attendee_id, registration_id, action_version, answers)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id`,
+          [
+            action.id,
+            entry.id,
+            action.event_id,
+            reg.attendee_id,
+            reg.id,
+            action.version,
+            JSON.stringify(stored),
+          ],
+          m,
+        );
+        responseId = row.id;
+      }
       return {
         action,
         entryId: entry?.id ?? null,
         decision,
         replay: false,
+        responseId,
         counts: {
           mine: counts.mine + (decision.result === 'accepted' ? 1 : 0),
           total: counts.total + (decision.result === 'accepted' ? 1 : 0),
@@ -633,6 +707,7 @@ export class QrActionsService {
       result: outcome.decision.result,
       reason: outcome.decision.reason,
       replay: outcome.replay,
+      response_id: outcome.responseId ?? null,
       action: {
         id: outcome.action.id,
         name: outcome.action.name,
@@ -765,6 +840,156 @@ export class QrActionsService {
       also_voided: outcome.cascaded,
       checkin_undone: checkinUndone,
     };
+  }
+
+  // ------------------------------------------------------------------ forms
+
+  /**
+   * An attendee changing their answers to a form that allows it, while the
+   * action is open. The previous answers go to form_response_revisions and
+   * the change is logged; the submission count does not change.
+   */
+  async updateFormResponse(
+    responseId: string,
+    attendeeId: string,
+    answers: unknown,
+  ) {
+    return this.db.transaction(async (m) => {
+      const [found] = await this.q(
+        `SELECT fr.action_id FROM form_responses fr WHERE fr.id = $1 AND fr.attendee_id = $2`,
+        [responseId, attendeeId],
+        m,
+      );
+      if (!found) throw new NotFoundException('Response not found');
+      await this.q(
+        `SELECT pg_advisory_xact_lock(hashtext($1))`,
+        [found.action_id],
+        m,
+      );
+      const [res] = await this.q(
+        `SELECT fr.*, ${RESPONSE_VOIDED} AS voided FROM form_responses fr WHERE fr.id = $1`,
+        [responseId],
+        m,
+      );
+      const action = await this.load(res.action_id, m);
+      const form = action.form as FormDefinition;
+      const rules = action.rules as QrActionRules;
+      const now = new Date();
+      if (res.voided) {
+        throw new BadRequestException(
+          'This response was cancelled by the organizers',
+        );
+      }
+      if (!form?.allow_edit) {
+        throw new BadRequestException('Answers to this form cannot be changed');
+      }
+      if (
+        action.state !== 'active' ||
+        (rules.window_end && now > new Date(rules.window_end))
+      ) {
+        throw new BadRequestException(
+          'This form is closed, so answers cannot be changed',
+        );
+      }
+      const stored = checkAnswers(form, answers);
+
+      await this.q(
+        `INSERT INTO form_response_revisions (response_id, revision, action_version, answers)
+         VALUES ($1, $2, $3, $4::jsonb)`,
+        [res.id, res.revision, res.action_version, JSON.stringify(res.answers)],
+        m,
+      );
+      const [updated] = await this.q(
+        `UPDATE form_responses
+            SET answers = $2::jsonb, revision = revision + 1, action_version = $3, updated_at = now()
+          WHERE id = $1 RETURNING id, revision, submitted_at, updated_at, answers`,
+        [res.id, JSON.stringify(stored), action.version],
+        m,
+      );
+      const stmt = insertForAttendee({
+        attendeeId: res.attendee_id,
+        eventId: res.event_id,
+        registrationId: res.registration_id,
+        kind: ACTIVITY_KIND.QR_ACTION_FORM_UPDATED,
+        result: 'info',
+        actorType: 'attendee',
+        actorId: null,
+        source: ACTIVITY_SOURCE.STATION_SELF_SCAN,
+        metadata: {
+          action_name: action.name,
+          action_type: action.type,
+          response_id: res.id,
+          revision: updated.revision,
+        },
+        actionId: action.id,
+        actionVersion: action.version,
+      });
+      await this.q(stmt.sql, stmt.params, m);
+      return updated;
+    });
+  }
+
+  /** One attendee's live responses to a form, newest first (station page). */
+  async myResponses(actionId: string, attendeeId: string) {
+    return this.q(
+      `SELECT fr.id, fr.answers, fr.revision, fr.submitted_at, fr.updated_at
+         FROM form_responses fr
+        WHERE fr.action_id = $1 AND fr.attendee_id = $2 AND NOT ${RESPONSE_VOIDED}
+        ORDER BY fr.submitted_at DESC`,
+      [actionId, attendeeId],
+    );
+  }
+
+  /** Every response to one form, for organizers, with who sent it. */
+  async responses(actionId: string) {
+    const action = await this.load(actionId);
+    if (action.type !== 'form') {
+      throw new BadRequestException('This action is not a form');
+    }
+    const rows = await this.q(
+      `SELECT fr.id, fr.attendee_id, fr.registration_id, fr.answers, fr.revision,
+              fr.action_version, fr.submitted_at, fr.updated_at, fr.activity_id,
+              a.name AS attendee_name, a.email AS attendee_email,
+              r.status AS registration_status,
+              t.team_number, t.name AS team_name,
+              ${RESPONSE_VOIDED} AS voided
+         FROM form_responses fr
+         JOIN attendees a ON a.id = fr.attendee_id
+         JOIN registrations r ON r.id = fr.registration_id
+         LEFT JOIN team_members tm ON tm.registration_id = r.id
+         LEFT JOIN teams t ON t.id = tm.team_id
+        WHERE fr.action_id = $1
+        ORDER BY fr.submitted_at DESC`,
+      [actionId],
+    );
+    return {
+      action: {
+        id: action.id,
+        name: action.name,
+        description: action.description,
+        state: action.state,
+        version: action.version,
+        event_id: action.event_id,
+        form: action.form,
+      },
+      responses: rows,
+    };
+  }
+
+  /** The forms of an event with how many people answered each. */
+  async eventForms(eventId: string) {
+    return this.q(
+      `SELECT qa.id, qa.name, qa.description, qa.state, qa.version, qa.form,
+              count(fr.id) FILTER (WHERE NOT ${RESPONSE_VOIDED})::int AS responses,
+              count(DISTINCT fr.attendee_id) FILTER (WHERE NOT ${RESPONSE_VOIDED})::int AS people,
+              max(fr.submitted_at) AS last_response_at
+         FROM qr_actions qa
+         LEFT JOIN form_responses fr ON fr.action_id = qa.id
+        WHERE qa.event_id = $1 AND qa.type = 'form'
+        GROUP BY qa.id
+        ORDER BY qa.created_at`,
+      [eventId],
+    );
   }
 
   /** Who sees paused, draft and archived actions too: those who manage them. */

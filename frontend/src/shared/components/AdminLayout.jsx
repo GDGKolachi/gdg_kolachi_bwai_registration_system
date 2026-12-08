@@ -22,6 +22,7 @@ const navItems = [
   { path: '/admin/hackathon-checkin', label: 'Hackathon Check-in', need: ['checkin.scan'] },
   { path: '/admin/action-scan', label: 'Action Scanner', need: ['checkin.scan'] },
   { path: '/admin/qr-actions', label: 'QR Actions', need: ['qr_actions.manage'] },
+  { path: '/admin/submissions', label: 'Submissions', need: ['qr_actions.manage', 'attendees.view'] },
   { path: '/admin/credits', label: 'Cloud Credits', need: ['checkin.scan', 'credits.manage'] },
   { path: '/admin/email-templates', label: 'Email Templates', need: ['communications.send'] },
   { path: '/admin/users', label: 'Users & Access', need: ['users.manage'] },

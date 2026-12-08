@@ -11,6 +11,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import {
   IsEmail,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -65,6 +66,16 @@ class StationScanDto {
   @IsOptional()
   @Matches(/^[A-Za-z0-9_-]{8,64}$/)
   client_scan_id?: string;
+
+  /** Form stations: answers by question id, checked against the form. */
+  @IsOptional()
+  @IsObject()
+  answers?: Record<string, unknown>;
+}
+
+class FormAnswersDto {
+  @IsObject()
+  answers: Record<string, unknown>;
 }
 
 // Many attendees open their page at the same moment, often behind one venue
@@ -135,7 +146,26 @@ export class MePublicController {
     @Param('code') code: string,
     @Body() dto: StationScanDto,
   ) {
-    return this.me.scanStation(token, code, dto.client_scan_id);
+    return this.me.scanStation(token, code, dto.client_scan_id, dto.answers);
+  }
+
+  /** Form stations: the attendee's own earlier answers, to view or edit. */
+  @Get('me/:token/stations/:code/responses')
+  @Throttle(READ_LIMIT)
+  stationResponses(@Param('token') token: string, @Param('code') code: string) {
+    return this.me.stationResponses(token, code);
+  }
+
+  /** Changes answers to a form that allows it (POST: CORS allows no PUT). */
+  @Post('me/:token/responses/:id')
+  @HttpCode(200)
+  @Throttle(SCAN_LIMIT)
+  updateResponse(
+    @Param('token') token: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FormAnswersDto,
+  ) {
+    return this.me.updateResponse(token, id, dto.answers);
   }
 }
 

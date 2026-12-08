@@ -35,6 +35,11 @@ export class CreateQrActionDto {
   @IsOptional()
   @IsObject()
   rules?: Record<string, unknown>;
+
+  /** Questions of a `form` action; validated by normalizeForm. */
+  @IsOptional()
+  @IsObject()
+  form?: Record<string, unknown>;
 }
 
 export class UpdateQrActionDto {
@@ -61,6 +66,10 @@ export class UpdateQrActionDto {
   @IsOptional()
   @IsObject()
   rules?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsObject()
+  form?: Record<string, unknown>;
 }
 
 export class SetQrActionStateDto {

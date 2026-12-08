@@ -99,7 +99,12 @@ export function normalizeRules(
     // Check-in unlocks everything else at the event, so this is fixed by type.
     require_checked_in: d.require_checked_in,
     prerequisites: [],
-    self_scan: r.self_scan === undefined ? d.self_scan : r.self_scan === true,
+    self_scan:
+      type === 'form'
+        ? true
+        : r.self_scan === undefined
+          ? d.self_scan
+          : r.self_scan === true,
   };
 
   if (
