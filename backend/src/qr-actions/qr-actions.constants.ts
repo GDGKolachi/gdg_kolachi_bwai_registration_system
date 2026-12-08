@@ -57,8 +57,9 @@ export interface QrActionRules {
   /** Admin roles allowed to scan this action. */
   scanner_roles: string[];
   /**
-   * The registration must already be checked in. Always true except for
-   * check-in itself: checking in is what unlocks the other actions.
+   * The registration must already be checked in. Fixed by type (true except
+   * for check-in itself, which is what unlocks the other actions), except on
+   * forms, where organizers choose: off allows pre-event or remote forms.
    */
   require_checked_in: boolean;
   /** Other actions of the same event that must have been completed first. */

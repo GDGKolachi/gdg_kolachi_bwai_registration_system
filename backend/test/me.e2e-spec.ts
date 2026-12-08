@@ -578,7 +578,9 @@ describe('My Event and booth self-scan (e2e)', () => {
       const mine = await http()
         .get(`/api/public/me/${token}/stations/${code}/responses`)
         .expect(200);
-      expect(mine.body).toHaveLength(1);
+      expect(mine.body.responses).toHaveLength(1);
+      // The limit of one is reached, so another would count as a duplicate.
+      expect(mine.body.eligibility.result).toBe('duplicate');
 
       const updated = await http()
         .post(`/api/public/me/${token}/responses/${responseId}`)
@@ -634,6 +636,39 @@ describe('My Event and booth self-scan (e2e)', () => {
         revision: 2,
         voided: false,
       });
+    });
+
+    it('can be opened before check-in when the form says so', async () => {
+      // The upcoming event's registration is confirmed but not checked in.
+      const pre = await createAction(events.upcoming, {
+        name: 'Pre-event survey',
+        type: 'form',
+        form: FORM,
+      });
+      const c = codeOf((await station(pre)).url);
+      const status = async () =>
+        (
+          await http()
+            .get(`/api/public/me/${token}/stations/${c}/responses`)
+            .expect(200)
+        ).body.eligibility;
+      expect(await status()).toEqual({
+        result: 'rejected',
+        reason: 'Not checked in yet. Check in at the entrance first',
+      });
+
+      const edited = await http()
+        .patch(`/api/admin/qr-actions/${pre}`)
+        .set(as(organizer))
+        .send({ rules: { require_checked_in: false } })
+        .expect(200);
+      expect(edited.body.rules.require_checked_in).toBe(false);
+      expect((await status()).result).toBe('accepted');
+      const sent = await http()
+        .post(`/api/public/me/${token}/stations/${c}/scan`)
+        .send({ answers: { project: 'Early bird', track: 'Web' } })
+        .expect(200);
+      expect(sent.body.result).toBe('accepted');
     });
 
     it('hides a voided response from the attendee and marks it for organizers', async () => {

@@ -55,10 +55,14 @@ export default function StationForm({ station, code, token }) {
     );
   }
 
-  const responses = mine.data ?? [];
+  const responses = mine.data?.responses ?? [];
+  // Judged by the server like a submission: not checked in, wrong status,
+  // closed, prerequisites... Shown before they fill anything in.
+  const eligibility = mine.data?.eligibility;
+  const blocked = eligibility?.result === 'rejected' ? eligibility.reason : null;
   const limit = station.max_per_attendee || 0;
   const limitReached = limit > 0 && responses.length >= limit;
-  const showForm = editing || filling || (!limitReached && responses.length === 0);
+  const showForm = editing || (!blocked && (filling || (!limitReached && responses.length === 0)));
 
   const set = (id, v) => {
     setValues((p) => ({ ...p, [id]: v }));
@@ -122,6 +126,12 @@ export default function StationForm({ station, code, token }) {
 
   return (
     <div className="mt-5 space-y-4 text-left">
+      {blocked && !done && (
+        <div className="rounded-xl bg-amber-50 p-4 text-center text-amber-950 ring-2 ring-amber-300" role="status">
+          <p className="text-base font-semibold">You can’t fill this form yet</p>
+          <p className="mt-1 text-sm">{blocked}</p>
+        </div>
+      )}
       {done && (
         <div className="rounded-xl bg-emerald-50 p-4 text-center text-emerald-950 ring-2 ring-emerald-300" role="status">
           <p className="text-base font-semibold">{done.kind === 'updated' ? 'Your changes are saved' : form.confirmation || 'Thanks! Your response has been recorded.'}</p>
@@ -150,7 +160,7 @@ export default function StationForm({ station, code, token }) {
           <AnswerList answers={r.answers} compact />
         </div>
       ))}
-      {!limitReached && (
+      {!limitReached && !blocked && responses.length > 0 && (
         <button type="button" className="ui-btn-secondary w-full" onClick={() => { setDone(null); setFilling(true); setValues({}); }}>
           Send another response
         </button>

@@ -22,6 +22,7 @@ function ruleSummary(a) {
   if (r.capacity) parts.push(`${r.capacity} total`);
   if (r.prerequisites?.length) parts.push(`${r.prerequisites.length} prerequisite${r.prerequisites.length > 1 ? 's' : ''}`);
   if (r.window_start || r.window_end) parts.push('time window');
+  if (a.type === 'form' && r.require_checked_in === false) parts.push('no check-in needed');
   return parts.join(' · ');
 }
 

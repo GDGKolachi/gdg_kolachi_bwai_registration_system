@@ -496,16 +496,11 @@ export class QrActionsService {
    * (My Event page). Uses their registration for the action's event; the
    * engine refuses unless the action allows self-scan.
    */
-  async selfScan(
-    actionId: string,
-    attendeeId: string,
-    clientScanId?: string,
-    answers?: unknown,
-  ) {
-    const [action] = await this.q(
-      `SELECT event_id FROM qr_actions WHERE id = $1`,
-      [actionId],
-    );
+  /** The attendee's registration for the event of a station's action. */
+  private async stationRegistration(actionId: string, attendeeId: string) {
+    const [action] = await this.q(`SELECT * FROM qr_actions WHERE id = $1`, [
+      actionId,
+    ]);
     if (!action) throw new NotFoundException('This station is not available');
     const [reg] = await this.q(
       `${REG_SELECT}
@@ -515,6 +510,16 @@ export class QrActionsService {
     );
     if (!reg)
       throw new BadRequestException('You are not registered for this event');
+    return { action, reg };
+  }
+
+  async selfScan(
+    actionId: string,
+    attendeeId: string,
+    clientScanId?: string,
+    answers?: unknown,
+  ) {
+    const { reg } = await this.stationRegistration(actionId, attendeeId);
     return this.judgeAndRecord(actionId, reg, {
       actorType: 'attendee',
       actorId: null,
@@ -929,15 +934,65 @@ export class QrActionsService {
     });
   }
 
-  /** One attendee's live responses to a form, newest first (station page). */
+  /**
+   * The station page of a form: the attendee's live responses, newest first,
+   * and whether they may send one now (judged like a submission, without
+   * recording anything), so they are not refused after filling it in.
+   */
   async myResponses(actionId: string, attendeeId: string) {
-    return this.q(
+    const { action, reg } = await this.stationRegistration(
+      actionId,
+      attendeeId,
+    );
+    const responses = await this.q(
       `SELECT fr.id, fr.answers, fr.revision, fr.submitted_at, fr.updated_at
          FROM form_responses fr
         WHERE fr.action_id = $1 AND fr.attendee_id = $2 AND NOT ${RESPONSE_VOIDED}
         ORDER BY fr.submitted_at DESC`,
       [actionId, attendeeId],
     );
+    const [counts] = await this.q(
+      `SELECT count(*) FILTER (WHERE l.registration_id = $2)::int AS mine,
+              count(*)::int AS total
+         FROM activity_log l WHERE l.action_id = $1 AND ${LIVE_SCANS}`,
+      [actionId, reg.id],
+    );
+    const rules = action.rules as QrActionRules;
+    const prereqIds = rules.prerequisites.map((p) => p.action_id);
+    const prereqRows = prereqIds.length
+      ? await this.q(
+          `SELECT qa.id, qa.name,
+                  (SELECT count(*)::int FROM activity_log l
+                    WHERE l.action_id = qa.id AND l.registration_id = $2 AND ${LIVE_SCANS}) AS n
+             FROM qr_actions qa WHERE qa.id = ANY($1::uuid[])`,
+          [prereqIds, reg.id],
+        )
+      : [];
+    const decision = evaluateScan({
+      action: {
+        event_id: action.event_id,
+        type: action.type,
+        state: action.state,
+        rules,
+      },
+      registration: {
+        event_id: reg.event_id,
+        status: reg.status,
+        checked_in: reg.checked_in,
+        deleted: !!reg.deleted_at,
+      },
+      scannerRole: ATTENDEE_SCANNER,
+      now: new Date(),
+      acceptedForRegistration: counts.mine,
+      acceptedTotal: counts.total,
+      prerequisiteCounts: Object.fromEntries(
+        prereqRows.map((r) => [r.id, r.n]),
+      ),
+      prerequisiteNames: Object.fromEntries(
+        prereqRows.map((r) => [r.id, r.name]),
+      ),
+    });
+    return { responses, eligibility: decision };
   }
 
   /** Every response to one form, for organizers, with who sent it. */

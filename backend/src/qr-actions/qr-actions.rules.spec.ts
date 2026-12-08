@@ -21,6 +21,13 @@ describe('normalizeRules', () => {
     expect(normalizeRules('check_in', {}).require_checked_in).toBe(false);
   });
 
+  it('lets forms choose whether check-in comes first (default yes)', () => {
+    expect(normalizeRules('form', {}).require_checked_in).toBe(true);
+    expect(
+      normalizeRules('form', { require_checked_in: false }).require_checked_in,
+    ).toBe(false);
+  });
+
   it('always lets attendees fill a form themselves', () => {
     expect(normalizeRules('form', undefined).self_scan).toBe(true);
     expect(normalizeRules('form', { self_scan: false }).self_scan).toBe(true);
@@ -251,6 +258,37 @@ describe('evaluateScan', () => {
         action: { ...notIn.action, type: 'check_in' },
       }).result,
     ).toBe('accepted');
+  });
+
+  it('lets a form waive check-in, and only a form', () => {
+    const form = (require_checked_in: boolean) =>
+      ctx({
+        action: {
+          event_id: EVENT,
+          type: 'form' as const,
+          state: 'active',
+          rules: rules({ require_checked_in, self_scan: true }),
+        },
+        registration: {
+          event_id: EVENT,
+          status: 'confirmed',
+          checked_in: false,
+          deleted: false,
+        },
+        scannerRole: 'attendee',
+      });
+    expect(evaluateScan(form(true)).reason).toBe(
+      'Not checked in yet. Check in at the entrance first',
+    );
+    expect(evaluateScan(form(false)).result).toBe('accepted');
+    // Status rules still apply without check-in.
+    const pending = form(false);
+    expect(
+      evaluateScan({
+        ...pending,
+        registration: { ...pending.registration, status: 'pending' },
+      }).reason,
+    ).toBe('Registration is pending');
   });
 
   it('needs prerequisites completed the required number of times', () => {

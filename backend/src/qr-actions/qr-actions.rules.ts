@@ -96,8 +96,12 @@ export function normalizeRules(
       r.scanner_roles === undefined
         ? d.scanner_roles
         : subsetOf(r.scanner_roles, ADMIN_ROLES, 'scanner_roles'),
-    // Check-in unlocks everything else at the event, so this is fixed by type.
-    require_checked_in: d.require_checked_in,
+    // Check-in unlocks everything else at the event, so this is fixed by
+    // type; only a form may be opened before check-in, if organizers say so.
+    require_checked_in:
+      type === 'form' && r.require_checked_in !== undefined
+        ? r.require_checked_in !== false
+        : d.require_checked_in,
     prerequisites: [],
     self_scan:
       type === 'form'
@@ -235,8 +239,13 @@ export function evaluateScan(ctx: ScanContext): ScanDecision {
   if (!rules.allowed_statuses.includes(reg.status)) {
     return reject(`Registration is ${reg.status}`);
   }
-  // Check-in is the scan that unlocks every other action at the event.
-  if (action.type !== 'check_in' && !reg.checked_in) {
+  // Check-in is the scan that unlocks every other action at the event;
+  // a form may waive it.
+  const needsCheckin =
+    action.type === 'form'
+      ? rules.require_checked_in !== false
+      : action.type !== 'check_in';
+  if (needsCheckin && !reg.checked_in) {
     return reject('Not checked in yet. Check in at the entrance first');
   }
   for (const p of rules.prerequisites) {

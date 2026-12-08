@@ -286,7 +286,7 @@ const shortlisted: EmailDefinition<TicketData> = {
           html: k.list([
             "Save or screenshot this email: you'll need the QR code for entry",
             'Arrive 15 minutes before the scheduled time',
-            'Bring a valid ID matching your registration',
+            'Make sure to bring your original CNIC',
           ]),
         });
     return `${k.heading(c.heading)}${k.copy(c.intro)}${eventDetails(k, d.event)}
@@ -345,7 +345,9 @@ const reminder: EmailDefinition<ReminderData> = {
       ? `${k.p("Haven't confirmed yet? Confirm your spot now:", { muted: true, size: 14, center: true })}${k.button(c.cta, d.acknowledgeUrl)}`
       : '';
     return `${k.heading(c.heading)}${k.copy(c.intro)}${eventDetails(k, d.event)}${organizerNote(k, d.customMessage)}
-      ${instructions(k, d.event.special_instructions)}${pass}${confirm}${k.p('See you there! 🎉', { muted: true, size: 14 })}`;
+      ${instructions(k, d.event.special_instructions)}${pass}
+      ${d.event.is_online ? '' : k.panel({ tone: 'warning', html: '<strong>Make sure to bring your original CNIC.</strong>' })}
+      ${confirm}${k.p('See you there! 🎉', { muted: true, size: 14 })}`;
   },
   sample: (variant) => ({
     ...shortlisted.sample(variant),

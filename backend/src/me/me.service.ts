@@ -76,7 +76,7 @@ export class MeService {
     const id = verifyAttendeeToken(token);
     if (!id) {
       throw new NotFoundException(
-        'This link is not valid or has expired. Ask for a new one below.',
+        'This link is not valid or has expired. Sign in with your email and password.',
       );
     }
     return id;

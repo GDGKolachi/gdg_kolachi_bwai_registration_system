@@ -194,11 +194,27 @@ export default function ActionFormModal({ action, hasScans, otherActions, busy, 
           </fieldset>
           )}
 
-          {form.type !== 'check_in' && (
+          {isForm ? (
+            <div className="rounded-lg bg-slate-50 px-3 py-3 ring-1 ring-slate-200">
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" className="mt-0.5" checked={form.rules.require_checked_in !== false}
+                  onChange={(e) => setRule('require_checked_in', e.target.checked)} />
+                <span>
+                  Only after check-in
+                  <span className="block text-xs text-slate-500">
+                    {form.rules.require_checked_in !== false
+                      ? 'Attendees can respond once they are checked in at the event.'
+                      : 'Anyone with an allowed registration status can respond, before or without checking in: good for pre-event surveys or remote submissions.'}
+                  </span>
+                </span>
+              </label>
+              <p className="mt-2 text-xs text-slate-500">
+                Attendees open the form by scanning its QR (in the action’s details) or with its link. Each response is saved to their profile.
+              </p>
+            </div>
+          ) : form.type !== 'check_in' && (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">
-              {isForm
-                ? 'Attendees open the form by scanning its station QR (in the action’s details) after they are checked in. Each response is saved to their profile.'
-                : 'Only works after the attendee is checked in. Check-in at the entrance unlocks every other action.'}
+              Only works after the attendee is checked in. Check-in at the entrance unlocks every other action.
             </p>
           )}
 
