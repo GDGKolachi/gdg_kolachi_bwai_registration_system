@@ -24,6 +24,30 @@ function Stat({ value, label, hint }) {
 }
 
 /**
+ * Whether the attendee's GDG Kolachi profile is protected by a password, or
+ * can only be opened with the emailed sign-in link.
+ */
+function ProfileSecurity({ attendee: a }) {
+  const secured = a.has_password;
+  return (
+    <div
+      className={`mt-3 rounded-xl px-3 py-2 text-sm ring-1 ${secured
+        ? 'bg-emerald-50 text-emerald-900 ring-emerald-200'
+        : 'bg-amber-50 text-amber-900 ring-amber-200'}`}
+    >
+      <p className="font-semibold">{secured ? '🔒 Profile secured' : '⚠️ Profile not secured'}</p>
+      <p className="text-xs opacity-80">
+        {secured
+          ? `Password set${a.password_set_at ? ` ${shortDate(a.password_set_at)}` : ''}. They can sign in with email and password.`
+          : 'No password yet: the profile opens only with the emailed sign-in link.'}
+        {' '}
+        {a.onboarded_at ? `Finished first sign-in ${shortDate(a.onboarded_at)}.` : 'Has not signed in yet.'}
+      </p>
+    </div>
+  );
+}
+
+/**
  * Emails the attendee their welcome + sign-in email (with their next pass QR),
  * or copies the link, e.g. to send over WhatsApp.
  */
@@ -177,6 +201,7 @@ export default function AttendeeProfile() {
               <div className="flex justify-between gap-3"><dt className="text-slate-500">Phone</dt><dd>{a.phone}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-slate-500">First seen</dt><dd>{shortDate(s.first_seen_at)}</dd></div>
             </dl>
+            <ProfileSecurity attendee={a} />
             <div className="mt-3 flex gap-3 text-sm font-semibold">
               {a.linkedin && <a href={linkedinUrl(a.linkedin)} target="_blank" rel="noreferrer" className="text-gdg-blue">LinkedIn</a>}
               {a.github && <a href={githubUrl(a.github)} target="_blank" rel="noreferrer" className="text-gdg-blue">GitHub</a>}

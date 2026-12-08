@@ -108,6 +108,7 @@ export class ProfilesService {
           GROUP BY l.attendee_id
        )
        SELECT a.id, a.name, a.email, a.university_org, a.best_describes_you,
+              a.password_hash IS NOT NULL AS has_password,
               coalesce(reg.events_registered, 0) AS events_registered,
               coalesce(reg.events_attended, 0) AS events_attended,
               coalesce(reg.seated_past, 0) AS seated_past,
@@ -151,7 +152,8 @@ export class ProfilesService {
   async profile(attendeeId: string, viewerId: string | null) {
     const [attendee] = await this.q(
       `SELECT id, name, email, phone, university_org, github, linkedin, gender,
-              best_describes_you, created_at
+              best_describes_you, created_at,
+              password_hash IS NOT NULL AS has_password, password_set_at, onboarded_at
          FROM attendees WHERE id = $1`,
       [attendeeId],
     );

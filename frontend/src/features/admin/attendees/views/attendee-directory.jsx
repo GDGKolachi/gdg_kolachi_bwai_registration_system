@@ -96,6 +96,9 @@ export default function AttendeeDirectory() {
                     <Link to={`/admin/attendees/${r.id}`} className="font-semibold text-slate-900 hover:text-gdg-blue">
                       {r.name}
                     </Link>
+                    {r.has_password && (
+                      <span className="ml-1.5 align-middle text-xs" title="Profile secured with a password" aria-label="Profile secured with a password">🔒</span>
+                    )}
                     <div className="truncate text-xs text-slate-500">{r.university_org || r.email}</div>
                   </td>
                   <td className="text-right tabular-nums">{r.events_registered}</td>
