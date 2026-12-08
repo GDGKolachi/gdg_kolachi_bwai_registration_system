@@ -885,6 +885,7 @@ const myEventLink: EmailDefinition<MyEventLinkData> = {
     return `${k.heading(c.heading)}${k.copy(c.intro)}
       ${c.cta ? k.button(c.cta, d.url) : ''}
       ${pass}
+      ${d.pass ? k.panel({ tone: 'warning', html: '<strong>Make sure to bring your original CNIC.</strong>' }) : ''}
       ${k.p('Once you are in, set a password so you can sign in with your email any time.', { muted: true, size: 13 })}
       ${k.fallbackLink(d.url, 'If the button does not work, open this link:')}
       ${k.p(`This sign-in link is personal and works for ${d.validDays} days. Please do not forward it: anyone with it can open your profile and passes.`, { muted: true, size: 12 })}`;
