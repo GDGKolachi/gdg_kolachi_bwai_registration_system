@@ -1,4 +1,5 @@
 import {
+  emailAssetBase,
   escapeHtml,
   firstNameOf,
   formatEventDate,
@@ -24,6 +25,8 @@ export interface EmailEvent {
   credits_claim_url?: string | null;
   /** Per-event theme override; null means the global theme. */
   email_theme?: string | null;
+  /** Public page theme; picks the attendee share kit (see SHARE_KITS). */
+  form_theme?: string | null;
 }
 
 export const CREDITS_STEPS = [
@@ -182,6 +185,57 @@ function joinCard(
   });
 }
 
+/**
+ * "I'm attending" share kits, keyed by the event's page theme
+ * (`events.form_theme`). The image is designed in the DevFest Figma file
+ * (section "I'm attending · Attendee share kit") and served from
+ * frontend/public/email/<theme>/. Events without a kit get no share block.
+ */
+const SHARE_KITS: Record<
+  string,
+  { image: string; hashtags: string; cardPath?: string }
+> = {
+  'devfest-2026': {
+    image: 'email/devfest-2026/im-attending.jpg',
+    hashtags: '#DevFest #DevFest2026 #GDGKolachi',
+    // Page where attendees add their own photo and name (frontend share-card).
+    cardPath: 'im-attending',
+  },
+};
+
+/** Share block for the shortlisted email: the image, a download button and a caption to copy. */
+function shareKit(k: Kit, e: EmailEvent): string {
+  const kit = e.form_theme ? SHARE_KITS[e.form_theme] : undefined;
+  if (!kit) return '';
+  const imageUrl = `${emailAssetBase()}/${kit.image}`;
+  const where = [
+    e.date ? formatEventDate(e.date) : null,
+    e.is_online ? null : e.venue,
+  ]
+    .filter(Boolean)
+    .join(' at ');
+  const caption = `I'm attending ${e.title} by GDG Kolachi${where ? ` on ${where}` : ''}. See you there! ${kit.hashtags}`;
+  const linkedin = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(caption)}`;
+  return k.panel({
+    tone: 'info',
+    center: true,
+    title: "Tell your network you're attending",
+    html: `${k.image(imageUrl, `I'm attending ${e.title}`, 300, 400, { link: imageUrl })}
+      <div style="height:16px;line-height:16px;font-size:0;">&nbsp;</div>
+      <div style="text-align:left;">${k.olist([
+        kit.cardPath
+          ? 'Make your own card with your photo and name, or save the image above.'
+          : 'Save the image with the button below.',
+        'Post it on LinkedIn with the caption below, or in your own words.',
+        'Tag Google Developer Group Kolachi so we can reshare it.',
+      ])}</div>
+      ${kit.cardPath ? k.button('Make my card with my photo', `${emailAssetBase()}/${kit.cardPath}`) : ''}
+      ${k.button('Download the image', imageUrl, { variant: 'secondary' })}
+      ${k.p(k.link('Open a LinkedIn post with this caption', linkedin), { size: 14, center: true })}
+      <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 4px;"><tr><td style="padding:12px 14px;background:${k.t.cardBg};border:1px solid ${k.t.border};text-align:left;">${k.p(escapeHtml(caption), { size: 14 })}</td></tr></table>`,
+  });
+}
+
 const SAMPLE_REG = '00000000-0000-0000-0000-000000000000';
 
 const SAMPLE_IN_PERSON: EmailEvent = {
@@ -193,6 +247,7 @@ const SAMPLE_IN_PERSON: EmailEvent = {
   special_instructions:
     'Doors open at 9:00 AM. Bring your laptop, charger and a valid ID.\nLunch and swag are on us.',
   credits_enabled: true,
+  form_theme: 'devfest-2026',
 };
 
 const SAMPLE_ONLINE: EmailEvent = {
@@ -267,7 +322,7 @@ const shortlisted: EmailDefinition<TicketData> = {
           tone: 'warning',
           title: 'Important',
           html: k.list([
-            "Save or screenshot this email: you'll need the QR code for entry",
+            'Please take and keep a screenshot of your QR code and present it at the registration desk for a smooth and hassle-free check-in.',
             'Arrive 15 minutes before the scheduled time',
             'Bring a valid ID matching your registration',
           ]),
@@ -275,7 +330,7 @@ const shortlisted: EmailDefinition<TicketData> = {
     return `${k.heading(c.heading)}${k.copy(c.intro)}${eventDetails(k, d.event)}
       ${c.cta ? k.button(c.cta, d.acknowledgeUrl) : ''}
       ${online ? joinCard(k, d.event, joinUrl(d.registrationId)) : d.qrData ? ticket(k, d.registrationId) : ''}
-      ${instructions(k, d.event.special_instructions, 'Special instructions')}${important}`;
+      ${instructions(k, d.event.special_instructions, 'Special instructions')}${important}${shareKit(k, d.event)}`;
   },
   sample: (variant) => ({
     name: 'Ayesha Khan',

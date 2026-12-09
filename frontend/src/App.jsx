@@ -11,6 +11,7 @@ import TeamDeposit from './features/teams-public/views/team-deposit';
 import CreditsResend from './features/credits-public/views/credits-resend';
 import CreditsConfirm from './features/credits-public/views/credits-confirm';
 import OnlineJoin from './features/online-join/views/online-join';
+import ShareCard from './features/share-card/views/share-card';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
 import EventCrud from './features/admin/event-management/views/event-crud';
@@ -65,6 +66,7 @@ function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<EventList />} />
+        <Route path="/im-attending" element={<ShareCard />} />
         <Route path="/events/:id" element={<EventDetail />} />
         <Route path="/workshops/:id" element={<EventDetail />} />
         <Route path="/register/:eventId" element={<RegistrationForm />} />
