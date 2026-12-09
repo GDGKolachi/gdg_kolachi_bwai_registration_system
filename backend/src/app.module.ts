@@ -32,6 +32,7 @@ import { ProfilesModule } from './profiles/profiles.module';
 import { MeModule } from './me/me.module';
 import { AccessModule } from './access/access.module';
 import { EventDayModule } from './event-day/event-day.module';
+import { HiringModule } from './hiring/hiring.module';
 import { QrAction } from './entities/qr-action.entity';
 import { CreditRedemption } from './entities/credit-redemption.entity';
 import { EmailTemplate } from './entities/email-template.entity';
@@ -91,6 +92,7 @@ import { EmailSetting } from './entities/email-setting.entity';
     MeModule,
     AccessModule,
     EventDayModule,
+    HiringModule,
   ],
   providers: [
     {

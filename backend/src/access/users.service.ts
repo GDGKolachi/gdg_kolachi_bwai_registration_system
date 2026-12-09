@@ -143,6 +143,29 @@ export class UsersService {
     return d;
   }
 
+  /**
+   * A hiring partner is someone outside the team reading attendee answers, so
+   * the account must name its events and must end. Without a scope "every
+   * event" would be the default, which is never what is meant here.
+   */
+  private assertHiringPartnerRules(
+    role: string,
+    eventIds: string[] | null,
+    expiresAt: Date | null,
+  ) {
+    if ((role as AdminRole) !== AdminRole.HIRING_PARTNER) return;
+    if (!eventIds || eventIds.length === 0) {
+      throw new BadRequestException(
+        'Choose at least one event for a hiring partner',
+      );
+    }
+    if (!expiresAt) {
+      throw new BadRequestException(
+        'Set an access end date for a hiring partner',
+      );
+    }
+  }
+
   async create(dto: CreateAdminUserDto, actingId: string) {
     const email = dto.email.trim().toLowerCase();
     if (await this.admins.findOne({ where: { email } })) {
@@ -151,6 +174,9 @@ export class UsersService {
       );
     }
     const role = dto.role ?? AdminRole.ORGANIZER;
+    const eventIds = await this.eventScope(dto.event_ids);
+    const expiresAt = this.expiry(dto.access_expires_at);
+    this.assertHiringPartnerRules(role, eventIds, expiresAt);
     const saved = await this.admins.save(
       this.admins.create({
         email,
@@ -158,8 +184,8 @@ export class UsersService {
         password_hash: await bcrypt.hash(dto.password, 10),
         role,
         permissions: this.customPermissions(role, dto.permissions),
-        event_ids: await this.eventScope(dto.event_ids),
-        access_expires_at: this.expiry(dto.access_expires_at),
+        event_ids: eventIds,
+        access_expires_at: expiresAt,
         access_note: dto.access_note?.trim() || null,
         created_by: actingId,
       }),
@@ -202,6 +228,11 @@ export class UsersService {
         await this.assertNotLastSuperAdmin(user, 'set an expiry on');
       user.access_expires_at = this.expiry(dto.access_expires_at);
     }
+    this.assertHiringPartnerRules(
+      user.role,
+      user.event_ids,
+      user.access_expires_at,
+    );
     if (dto.access_note !== undefined)
       user.access_note = dto.access_note?.trim() || null;
     if (dto.name) user.name = dto.name.trim();

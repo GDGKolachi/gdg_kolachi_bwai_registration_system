@@ -7,6 +7,12 @@ export enum AdminRole {
   VOLUNTEER = 'volunteer',
   /** Check-in plus attendee profiles: notes and talent-pool recommendations. */
   MENTOR = 'mentor',
+  /**
+   * An outside hiring partner: only the candidates sheet (people who agreed
+   * to share their hiring answers), only for the events the account is
+   * limited to, and only until its access ends.
+   */
+  HIRING_PARTNER = 'hiring_partner',
 }
 
 export const ADMIN_ROLES = Object.values(AdminRole);
@@ -16,6 +22,7 @@ export const ADMIN_ROLE_LABELS: Record<string, string> = {
   [AdminRole.ORGANIZER]: 'Organizer',
   [AdminRole.VOLUNTEER]: 'Volunteer',
   [AdminRole.MENTOR]: 'Mentor',
+  [AdminRole.HIRING_PARTNER]: 'Hiring partner',
 };
 
 /**
