@@ -7,7 +7,8 @@ import { useEventTheme } from '../../../shared/hooks/useEventTheme';
 // never uploaded. Positions match the Figma frame
 // "S3 · I'm attending · with your photo" (1080 x 1080).
 const SIZE = 1080;
-const TEMPLATE = '/email/devfest-2026/im-attending-card.jpg';
+// Bump `v` whenever the image file changes, so browsers and the CDN fetch the new one.
+const TEMPLATE = '/email/devfest-2026/im-attending-card.jpg?v=2';
 const PHOTO = { cx: 264, cy: 562, r: 160 };
 const TEXT = { x: 472, top: 508, width: 500 };
 const HEADING_FONT = "'Pixelify Sans', 'Courier New', monospace";
