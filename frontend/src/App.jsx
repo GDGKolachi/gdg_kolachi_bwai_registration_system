@@ -11,6 +11,10 @@ import TeamDeposit from './features/teams-public/views/team-deposit';
 import CreditsResend from './features/credits-public/views/credits-resend';
 import CreditsConfirm from './features/credits-public/views/credits-confirm';
 import OnlineJoin from './features/online-join/views/online-join';
+import MyEventRequest from './features/my-event/views/my-event-request';
+import MyEventPage from './features/my-event/views/my-event-page';
+import PasswordReset from './features/my-event/views/password-reset';
+import StationPage from './features/my-event/views/station-page';
 import ShareCard from './features/share-card/views/share-card';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
@@ -22,13 +26,23 @@ import CheckinView from './features/admin/checkin/views/checkin-view';
 import HackathonCheckinView from './features/admin/hackathon-checkin/views/hackathon-checkin-view';
 import TeamsManagement from './features/admin/teams/views/teams-management';
 import AssessmentResponses from './features/admin/assessments/views/assessment-responses';
-import QrScanView from './features/admin/qr-scan/views/qr-scan-view';
+import QrActionsManager from './features/admin/qr-actions/views/qr-actions-manager';
+import FormSubmissions from './features/admin/qr-actions/views/form-submissions';
+import ActionScanner from './features/admin/qr-actions/views/action-scanner';
+import AttendeeDirectory from './features/admin/attendees/views/attendee-directory';
+import AttendeeProfile from './features/admin/attendees/views/attendee-profile';
+import TalentPools from './features/admin/attendees/views/talent-pools';
 import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
+import EventDayAdmin from './features/admin/event-day/views/event-day-admin';
 import UsersManagement from './features/admin/users/views/users-management';
 import EmailTemplatesView from './features/admin/email-templates/views/email-templates-view';
-import MobileCheckinView from './features/admin/mobile-checkin/views/mobile-checkin-view';
 import { useCurrentUser } from './features/admin/auth/use-current-user';
-import { MANAGEMENT_ROLES, CHECKIN_ROLES, ROLES, homePathForRole, roleLabel } from './features/admin/auth/roles';
+import { roleLabel } from './features/admin/auth/roles';
+
+function NoAccessPage() {
+  const { role } = useCurrentUser();
+  return <NoAccess role={role} />;
+}
 
 function NoAccess({ role }) {
   return (
@@ -45,17 +59,16 @@ function NoAccess({ role }) {
   );
 }
 
-// Guards an admin route: requires a session, and optionally one of `allow` roles.
-function AuthGate({ children, allow }) {
-  const { user, role } = useCurrentUser();
+// Guards an admin route: requires a session, and optionally any of `need`
+// permissions. The backend checks the same permissions on every request.
+function AuthGate({ children, need }) {
+  const { user, role, can, home } = useCurrentUser();
   const location = useLocation();
 
   if (!user) return <Navigate to="/admin/login" replace />;
-  if (allow && !allow.includes(role)) {
-    const home = homePathForRole(role);
-    // Never bounce someone back to the page that just rejected them — an
-    // unrecognised role would otherwise redirect forever.
-    if (home === location.pathname) return <NoAccess role={role} />;
+  if (need && !can(need)) {
+    // Never bounce someone back to the page that just rejected them.
+    if (home === location.pathname || home === '/admin/no-access') return <NoAccess role={role} />;
     return <Navigate to={home} replace />;
   }
   return children;
@@ -80,28 +93,38 @@ function App() {
         <Route path="/credits/resend" element={<CreditsResend />} />
         <Route path="/credits/:token" element={<CreditsConfirm />} />
         <Route path="/join/:token" element={<OnlineJoin />} />
+        <Route path="/me" element={<MyEventRequest />} />
+        <Route path="/me/reset/:token" element={<PasswordReset />} />
+        <Route path="/me/:token" element={<MyEventPage />} />
+        <Route path="/station/:code" element={<StationPage />} />
       </Route>
       <Route path="/admin/login" element={<Login />} />
-      <Route
-        path="/admin/mobile-checkin"
-        element={<AuthGate allow={CHECKIN_ROLES}><MobileCheckinView /></AuthGate>}
-      />
+      {/* QR Scan and Mobile Check-in were folded into the Action Scanner. */}
+      <Route path="/admin/mobile-checkin" element={<Navigate to="/admin/action-scan" replace />} />
       <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<AuthGate allow={MANAGEMENT_ROLES}><DashboardHome /></AuthGate>} />
-        <Route path="events" element={<AuthGate allow={MANAGEMENT_ROLES}><EventCrud /></AuthGate>} />
-        <Route path="workshops" element={<AuthGate allow={MANAGEMENT_ROLES}><EventCrud /></AuthGate>} />
-        <Route path="event-types" element={<AuthGate allow={MANAGEMENT_ROLES}><EventTypesManagement /></AuthGate>} />
-        <Route path="registrations" element={<AuthGate allow={MANAGEMENT_ROLES}><RegistrationsViewer /></AuthGate>} />
-        <Route path="exceptions" element={<AuthGate allow={MANAGEMENT_ROLES}><ExceptionQueue /></AuthGate>} />
-        <Route path="checkin" element={<AuthGate allow={CHECKIN_ROLES}><CheckinView /></AuthGate>} />
-        <Route path="hackathon-checkin" element={<AuthGate allow={CHECKIN_ROLES}><HackathonCheckinView /></AuthGate>} />
-        <Route path="hackathon-checkin/:eventId" element={<AuthGate allow={CHECKIN_ROLES}><HackathonCheckinView /></AuthGate>} />
-        <Route path="teams/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><TeamsManagement /></AuthGate>} />
-        <Route path="assessments/:eventId" element={<AuthGate allow={MANAGEMENT_ROLES}><AssessmentResponses /></AuthGate>} />
-        <Route path="qr-scan" element={<AuthGate allow={CHECKIN_ROLES}><QrScanView /></AuthGate>} />
-        <Route path="credits" element={<AuthGate allow={CHECKIN_ROLES}><CreditsDashboard /></AuthGate>} />
-        <Route path="email-templates" element={<AuthGate allow={MANAGEMENT_ROLES}><EmailTemplatesView /></AuthGate>} />
-        <Route path="users" element={<AuthGate allow={[ROLES.SUPER_ADMIN]}><UsersManagement /></AuthGate>} />
+        <Route index element={<AuthGate need={['dashboard.view']}><DashboardHome /></AuthGate>} />
+        <Route path="events" element={<AuthGate need={['events.manage']}><EventCrud /></AuthGate>} />
+        <Route path="workshops" element={<AuthGate need={['events.manage']}><EventCrud /></AuthGate>} />
+        <Route path="event-types" element={<AuthGate need={['events.manage']}><EventTypesManagement /></AuthGate>} />
+        <Route path="registrations" element={<AuthGate need={['registrations.view']}><RegistrationsViewer /></AuthGate>} />
+        <Route path="exceptions" element={<AuthGate need={['registrations.manage']}><ExceptionQueue /></AuthGate>} />
+        <Route path="checkin" element={<AuthGate need={['checkin.scan']}><CheckinView /></AuthGate>} />
+        <Route path="hackathon-checkin" element={<AuthGate need={['checkin.scan']}><HackathonCheckinView /></AuthGate>} />
+        <Route path="hackathon-checkin/:eventId" element={<AuthGate need={['checkin.scan']}><HackathonCheckinView /></AuthGate>} />
+        <Route path="teams/:eventId" element={<AuthGate need={['teams.manage']}><TeamsManagement /></AuthGate>} />
+        <Route path="assessments/:eventId" element={<AuthGate need={['registrations.view']}><AssessmentResponses /></AuthGate>} />
+        <Route path="qr-scan" element={<Navigate to="/admin/action-scan" replace />} />
+        <Route path="event-day" element={<AuthGate need={['events.manage', 'communications.send']}><EventDayAdmin /></AuthGate>} />
+        <Route path="qr-actions" element={<AuthGate need={['qr_actions.manage']}><QrActionsManager /></AuthGate>} />
+        <Route path="action-scan" element={<AuthGate need={['checkin.scan']}><ActionScanner /></AuthGate>} />
+        <Route path="submissions" element={<AuthGate need={['qr_actions.manage', 'attendees.view']}><FormSubmissions /></AuthGate>} />
+        <Route path="attendees" element={<AuthGate need={['attendees.view']}><AttendeeDirectory /></AuthGate>} />
+        <Route path="attendees/:id" element={<AuthGate need={['attendees.view']}><AttendeeProfile /></AuthGate>} />
+        <Route path="talent-pools" element={<AuthGate need={['attendees.view']}><TalentPools /></AuthGate>} />
+        <Route path="credits" element={<AuthGate need={['checkin.scan', 'credits.manage']}><CreditsDashboard /></AuthGate>} />
+        <Route path="email-templates" element={<AuthGate need={['communications.send']}><EmailTemplatesView /></AuthGate>} />
+        <Route path="no-access" element={<AuthGate><NoAccessPage /></AuthGate>} />
+        <Route path="users" element={<AuthGate need={['users.manage']}><UsersManagement /></AuthGate>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

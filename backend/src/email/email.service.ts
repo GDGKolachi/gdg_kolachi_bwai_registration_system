@@ -3,7 +3,11 @@ import { Resend } from 'resend';
 import { EmailTemplatesService } from './email-templates.service';
 import { RenderedEmail } from './templates/render';
 import { buildAttachments, FROM_ADDRESS } from './templates/attachments';
-import { DepositInfo, EmailEvent } from './templates/email-types';
+import {
+  DepositInfo,
+  EmailEvent,
+  MyEventLinkData,
+} from './templates/email-types';
 import { siteOrigin } from '../credits/credits.util';
 
 type Recipient = { email: string; name: string };
@@ -81,6 +85,53 @@ export class EmailService {
     return this.deliver(await this.message(to, rendered, { subject }), 'Test');
   }
 
+  /** The attendee's personal My Event link. Returns whether it was handed to Resend. */
+  async sendMyEventLink(
+    email: string,
+    name: string,
+    url: string,
+    validDays: number,
+    pass: MyEventLinkData['pass'] = null,
+  ) {
+    if (!this.resend) {
+      this.logger.warn('Resend not configured, skipping My Event link email');
+      return false;
+    }
+    const rendered = await this.templates.render('my_event_link', {
+      name,
+      url,
+      validDays,
+      pass,
+    });
+    const result = await this.deliver(
+      await this.message(email, rendered),
+      'My Event link',
+    );
+    return result.ok;
+  }
+
+  async sendPasswordReset(
+    email: string,
+    name: string,
+    url: string,
+    validMinutes: number,
+  ) {
+    if (!this.resend) {
+      this.logger.warn('Resend not configured, skipping password reset email');
+      return false;
+    }
+    const rendered = await this.templates.render('password_reset', {
+      name,
+      url,
+      validMinutes,
+    });
+    const result = await this.deliver(
+      await this.message(email, rendered),
+      'Password reset',
+    );
+    return result.ok;
+  }
+
   // Sent when admin shortlists — QR ticket (in person) or join card (online) + confirm button
   async sendShortlistedEmail(
     email: string,
@@ -88,6 +139,7 @@ export class EmailService {
     event: EmailEvent,
     registrationId: string,
     qrData: string,
+    profileUrl: string | null = null,
   ) {
     if (!this.resend) {
       this.logger.warn('Resend not configured, skipping email');
@@ -101,6 +153,7 @@ export class EmailService {
         registrationId,
         acknowledgeUrl: this.acknowledgeUrl(registrationId),
         qrData,
+        profileUrl,
       },
       event,
     );

@@ -1,10 +1,31 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { myEventPath, useMyRegistrations } from '../../my-event/use-my-registrations';
 import { useEvents } from '../event-repository';
 import EventCard from '../components/event-card';
 import BrandLogo from '../../../shared/components/BrandLogo';
 import { BRAND_NAME, BRAND_SERIES } from '../../../shared/constants/branding';
 
 const ALL = '__all__';
+
+/** Already registered somewhere? The way into the attendee's own profile. */
+function ProfileEntry() {
+  const mine = useMyRegistrations();
+  const first = mine.name.split(/\s+/)[0];
+  return (
+    <p className="mt-4 text-sm text-slate-600">
+      {mine.token ? (
+        <Link to={myEventPath(mine.token)} className="font-semibold text-gdg-blue no-underline hover:underline">
+          {first ? `${first}, open` : 'Open'} your GDG Kolachi profile →
+        </Link>
+      ) : (
+        <>Registered before?{' '}
+          <Link to="/me" className="font-semibold text-gdg-blue no-underline hover:underline">Sign in to your profile</Link>
+        </>
+      )}
+    </p>
+  );
+}
 
 export default function EventList() {
   const { data: events, isLoading, error } = useEvents();
@@ -52,6 +73,7 @@ export default function EventList() {
         <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-slate-600 sm:text-lg">
           An event series by {BRAND_NAME}. Browse the sessions and register for the one that suits you best.
         </p>
+        <ProfileEntry />
       </div>
 
       {typeChips.length > 1 && (

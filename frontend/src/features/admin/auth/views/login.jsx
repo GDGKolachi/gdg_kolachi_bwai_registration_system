@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { authApi } from '../auth-api';
 import { saveSession } from '../auth-service';
-import { homePathForRole } from '../roles';
+import { homePathFor } from '../permissions';
 import BrandLogo from '../../../../shared/components/BrandLogo';
 import { BRAND_NAME, BRAND_TAGLINE_ADMIN } from '../../../../shared/constants/branding';
 
@@ -46,12 +46,15 @@ export default function Login() {
       const data = await authApi.login(email, password);
       saveSession(data);
       toast.success('Welcome back!');
-      navigate(homePathForRole(data.user?.role));
+      navigate(homePathFor(data.user));
     } catch (err) {
       if (err.response?.status === 429) {
         toast.error('Too many login attempts. Please try again in a few minutes.');
       } else {
-        toast.error('Invalid credentials');
+        // An expired account gets its own message, so nobody thinks the
+        // password is wrong. Anything else stays generic on purpose.
+        const message = err.response?.data?.message;
+        toast.error(typeof message === 'string' && /expired/i.test(message) ? message : 'Invalid credentials');
       }
     } finally {
       setLoading(false);

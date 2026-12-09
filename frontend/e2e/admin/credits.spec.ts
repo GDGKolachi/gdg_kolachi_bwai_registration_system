@@ -7,9 +7,10 @@ import {
   apiOrigin,
 } from '../helpers/api';
 
-async function scanByPaste(page: Page, registrationId: string) {
-  await page.goto('/admin/qr-scan');
-  await page.getByPlaceholder(/paste qr code data/i).fill(JSON.stringify({ registrationId }));
+async function scanByPaste(page: Page, eventId: string, registrationId: string) {
+  await page.goto('/admin/action-scan');
+  await page.getByLabel('1. Event').selectOption(eventId);
+  await page.getByPlaceholder(/registration id or qr text/i).fill(JSON.stringify({ registrationId }));
   await page.getByRole('button', { name: /look up/i }).click();
 }
 
@@ -19,12 +20,12 @@ test.describe('Admin: Google Cloud credits', () => {
     const event = await createCreditsEvent(request, token);
     const person = await registerConfirmedAttendee(request, token, event.id);
 
-    await scanByPaste(page, person.id);
-    await expect(page.getByText(person.email)).toBeVisible();
-    await page.getByRole('button', { name: /mark as attended/i }).click();
-    // Never acknowledged the spot, so the scanner asks first.
-    await page.getByRole('button', { name: 'Allow anyway' }).click();
-    await expect(page.getByText('Already checked in')).toBeVisible();
+    await scanByPaste(page, event.id, person.id);
+    // The event has no check-in action, so the sheet offers the plain check-in.
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Not checked in yet', { exact: false })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Check in', exact: true }).click();
+    await expect(sheet.getByText('Accepted')).toBeVisible();
 
     // Queued right away; there is no RESEND_API_KEY in dev, so it ends up failed.
     const line = page.getByTestId('credits-line');
@@ -39,7 +40,7 @@ test.describe('Admin: Google Cloud credits', () => {
     await expect(line).toContainText('Credits email failed', { timeout: 30_000 });
   });
 
-  test('looking up an already-checked-in person shows their credits line', async ({ page, request }) => {
+  test('scanning someone already checked in offers no second check-in', async ({ page, request }) => {
     const token = await adminLoginToken(request);
     const event = await createCreditsEvent(request, token);
     const person = await registerConfirmedAttendee(request, token, event.id);
@@ -48,13 +49,11 @@ test.describe('Admin: Google Cloud credits', () => {
     });
     expect(res.ok()).toBeTruthy();
 
-    // A fresh scan of someone already checked in: no attend click, but the credits status is there.
-    await scanByPaste(page, person.id);
-    await expect(page.getByText('Already checked in')).toBeVisible();
-    const line = page.getByTestId('credits-line');
-    await expect(line).toBeVisible();
-    await expect(line).toContainText(/Credits email (queued|failed)/);
-    await expect(page.getByRole('button', { name: /mark as attended/i })).toHaveCount(0);
+    // Check-in only comes first: once checked in, the sheet goes straight to activities.
+    await scanByPaste(page, event.id, person.id);
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Checked in', { exact: false }).first()).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Check in', exact: true })).toHaveCount(0);
   });
 
   test('the new-event form comes with the credits links prefilled and the email switched off', async ({ page }) => {

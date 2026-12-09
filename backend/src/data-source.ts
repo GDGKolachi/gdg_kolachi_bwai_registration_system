@@ -11,6 +11,8 @@ import { TeamFormationConfig } from './entities/team-formation-config.entity';
 import { Team } from './entities/team.entity';
 import { TeamMember } from './entities/team-member.entity';
 import { AssessmentResponse } from './entities/assessment-response.entity';
+import { ActivityLog } from './entities/activity-log.entity';
+import { QrAction } from './entities/qr-action.entity';
 
 export default new DataSource({
   type: 'postgres',
@@ -32,6 +34,8 @@ export default new DataSource({
     Team,
     TeamMember,
     AssessmentResponse,
+    ActivityLog,
+    QrAction,
   ],
   migrations: ['src/migrations/*{.ts,.js}'],
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false,

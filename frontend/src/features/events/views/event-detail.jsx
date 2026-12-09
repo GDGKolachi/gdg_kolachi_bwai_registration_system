@@ -6,6 +6,8 @@ import MapEmbed from '../components/map-embed';
 import SpeakersList from '../components/speakers-list';
 import ThemeBanner from '../../../shared/components/ThemeBanner';
 import { useEventTheme } from '../../../shared/hooks/useEventTheme';
+import { useMyRegistrations } from '../../my-event/use-my-registrations';
+import AlreadyRegistered from '../../my-event/components/already-registered';
 
 const badgeColors = {
   open: 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/70',
@@ -19,6 +21,7 @@ export default function EventDetail() {
   const { id } = useParams();
   const { data: event, isLoading, error } = useEventById(id);
   useEventTheme(event?.formTheme);
+  const mine = useMyRegistrations();
 
   if (isLoading) {
     return (
@@ -44,7 +47,8 @@ export default function EventDetail() {
 
   if (!event) return null;
 
-  const canRegister = isRegistrationOpen(event);
+  const registered = mine.entryFor(event.id);
+  const canRegister = isRegistrationOpen(event) && !registered;
   const full = isEventFull(event);
 
   return (
@@ -118,6 +122,12 @@ export default function EventDetail() {
 
         <SpeakersList speakers={event.speakers} />
 
+        {registered && <AlreadyRegistered entry={registered} name={mine.name} token={mine.token} />}
+        {event.eventTypeSlug === 'hackathon' && (
+          <Link to={`/my-team?event=${event.id}`} className="ui-btn-secondary block w-full py-2.5 text-center no-underline">
+            Find my hackathon team
+          </Link>
+        )}
         {canRegister && (
           <Link
             to={`/register/${event.id}`}
@@ -126,7 +136,7 @@ export default function EventDetail() {
             Register for this event
           </Link>
         )}
-        {full && (event.status === 'open' || event.status === 'registration_open') && (
+        {full && !registered && (event.status === 'open' || event.status === 'registration_open') && (
           <div className="rounded-xl bg-rose-50 px-4 py-4 text-center text-sm font-semibold text-rose-800 ring-1 ring-rose-200/70">
             This event is at full capacity.
           </div>

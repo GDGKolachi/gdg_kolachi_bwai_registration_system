@@ -9,8 +9,13 @@ import { Admin } from '../entities/admin.entity';
 import { EmailService } from '../email/email.service';
 import { CreditRedemption } from '../entities/credit-redemption.entity';
 import { CreditsService } from '../credits/credits.service';
-import { AdminRole, ADMIN_ROLES } from '../common/enums/admin-role.enum';
-import * as bcrypt from 'bcrypt';
+import { ActivityService } from '../activity/activity.service';
+import { myEventUrl } from '../me/me.util';
+import {
+  ACTIVITY_KIND,
+  ACTIVITY_SOURCE,
+  ActivitySource,
+} from '../activity/activity.constants';
 
 @Injectable()
 export class AdminService {
@@ -27,7 +32,15 @@ export class AdminService {
     private adminRepo: Repository<Admin>,
     private emailService: EmailService,
     private creditsService: CreditsService,
+    private activity: ActivityService,
   ) {}
+
+  /** Admin-panel actor fields for an activity entry; 'system' when no admin is known. */
+  private adminActor(adminId?: string | null) {
+    return adminId
+      ? { actorType: 'admin' as const, actorId: adminId }
+      : { actorType: 'system' as const, actorId: null };
+  }
 
   /**
    * Soft-deleted registrations are excluded from every count, list, export and
@@ -42,10 +55,18 @@ export class AdminService {
     registration.deleted_at = new Date();
     registration.deleted_by = adminId ?? null;
     await this.registrationRepo.save(registration);
+    await this.activity.record({
+      attendeeId: registration.attendee_id,
+      eventId: registration.event_id,
+      registrationId: registration.id,
+      kind: ACTIVITY_KIND.REGISTRATION_DELETED,
+      source: ACTIVITY_SOURCE.ADMIN_PANEL,
+      ...this.adminActor(adminId),
+    });
     return { deleted: true };
   }
 
-  async restoreRegistration(registrationId: string) {
+  async restoreRegistration(registrationId: string, adminId?: string) {
     const registration = await this.registrationRepo.findOne({ where: { id: registrationId } });
     if (!registration) throw new NotFoundException('Registration not found');
     if (!registration.deleted_at) {
@@ -68,6 +89,14 @@ export class AdminService {
     registration.deleted_at = null;
     registration.deleted_by = null;
     await this.registrationRepo.save(registration);
+    await this.activity.record({
+      attendeeId: registration.attendee_id,
+      eventId: registration.event_id,
+      registrationId: registration.id,
+      kind: ACTIVITY_KIND.REGISTRATION_RESTORED,
+      source: ACTIVITY_SOURCE.ADMIN_PANEL,
+      ...this.adminActor(adminId),
+    });
     return { restored: true };
   }
 
@@ -323,12 +352,24 @@ export class AdminService {
     return rows.map((row) => row.ambassador).filter(Boolean);
   }
 
-  async lockAcknowledgements(eventId: string) {
+  async lockAcknowledgements(eventId: string, adminId?: string) {
     const event = await this.eventRepo.findOne({ where: { id: eventId } });
     if (!event) throw new NotFoundException('Event not found');
 
     event.acknowledgement_locked = true;
     await this.eventRepo.save(event);
+
+    // Only registrations expiring now get an activity entry; a second lock
+    // must not log them again.
+    const newlyExpired = await this.registrationRepo.find({
+      select: { id: true },
+      where: {
+        event_id: eventId,
+        status: 'shortlisted',
+        acknowledged: false,
+        acknowledgement_expired: false,
+      },
+    });
 
     const result = await this.registrationRepo
       .createQueryBuilder()
@@ -338,6 +379,16 @@ export class AdminService {
       .andWhere('status = :status', { status: 'shortlisted' })
       .andWhere('acknowledged = false')
       .execute();
+
+    await this.activity.recordForRegistrations(
+      newlyExpired.map((r) => r.id),
+      {
+        kind: ACTIVITY_KIND.REGISTRATION_ACKNOWLEDGEMENT_EXPIRED,
+        source: ACTIVITY_SOURCE.ADMIN_PANEL,
+        metadata: { cause: 'event_locked' },
+        ...this.adminActor(adminId),
+      },
+    );
 
     return { locked: true, expired_count: result.affected || 0 };
   }
@@ -361,7 +412,30 @@ export class AdminService {
     attended: [],
   };
 
-  async updateRegistrationStatus(registrationId: string, newStatus: string) {
+  /** Logs a status change already saved on the registration. */
+  private async recordStatusChange(
+    registration: Registration,
+    from: string,
+    adminId?: string | null,
+    source: ActivitySource = ACTIVITY_SOURCE.ADMIN_PANEL,
+  ) {
+    if (from === registration.status) return;
+    await this.activity.record({
+      attendeeId: registration.attendee_id,
+      eventId: registration.event_id,
+      registrationId: registration.id,
+      kind: ACTIVITY_KIND.REGISTRATION_STATUS_CHANGED,
+      source,
+      metadata: { from, to: registration.status },
+      ...this.adminActor(adminId),
+    });
+  }
+
+  async updateRegistrationStatus(
+    registrationId: string,
+    newStatus: string,
+    adminId?: string,
+  ) {
     const registration = await this.registrationRepo.findOne({
       where: { id: registrationId },
       relations: ['attendee', 'event'],
@@ -378,6 +452,7 @@ export class AdminService {
       );
     }
 
+    const previousStatus = registration.status;
     registration.status = newStatus;
 
     if (newStatus === 'shortlisted') {
@@ -391,6 +466,7 @@ export class AdminService {
       });
       registration.qr_code_data = qrData;
       await this.registrationRepo.save(registration);
+      await this.recordStatusChange(registration, previousStatus, adminId);
 
       await this.emailService.sendShortlistedEmail(
         registration.attendee.email,
@@ -398,16 +474,44 @@ export class AdminService {
         registration.event,
         registration.id,
         qrData,
+        await this.profileSetupUrl(registration.attendee_id),
       );
     } else if (newStatus === 'attended') {
+      const wasCheckedIn = registration.checked_in;
       registration.checked_in = true;
       registration.checked_in_at = new Date();
       await this.registrationRepo.save(registration);
+      await this.recordStatusChange(registration, previousStatus, adminId);
+      await this.activity.record({
+        attendeeId: registration.attendee_id,
+        eventId: registration.event_id,
+        registrationId: registration.id,
+        kind: ACTIVITY_KIND.CHECKIN_CHECKED_IN,
+        result: wasCheckedIn ? 'duplicate' : 'accepted',
+        source: ACTIVITY_SOURCE.ADMIN_PANEL,
+        metadata: { via: 'status_change' },
+        ...this.adminActor(adminId),
+      });
     } else {
       await this.registrationRepo.save(registration);
+      await this.recordStatusChange(registration, previousStatus, adminId);
     }
 
     return registration;
+  }
+
+  /**
+   * The approval email's "set up your password" link: the attendee's profile
+   * link, only while they have no password. Approval is the one way into a
+   * profile for a new attendee (there is no sign-up or emailed sign-in link).
+   */
+  private async profileSetupUrl(attendeeId: string): Promise<string | null> {
+    const rows: Array<{ has_password: boolean }> =
+      await this.attendeeRepo.query(
+        `SELECT password_hash IS NOT NULL AS has_password FROM attendees WHERE id = $1`,
+        [attendeeId],
+      );
+    return rows[0] && !rows[0].has_password ? myEventUrl(attendeeId) : null;
   }
 
   // Send a reminder email (entry pass + event instructions + admin's custom message)
@@ -576,7 +680,7 @@ export class AdminService {
    */
   async sendAcknowledgementExpired(
     registrationIds: string[],
-    opts: { message?: string; alsoReject?: boolean },
+    opts: { message?: string; alsoReject?: boolean; adminId?: string },
   ) {
     if (!Array.isArray(registrationIds) || registrationIds.length === 0) {
       throw new BadRequestException('At least one registration ID is required');
@@ -618,16 +722,31 @@ export class AdminService {
         continue;
       }
 
-      if (!registration.acknowledgement_expired) {
+      const newlyExpired = !registration.acknowledgement_expired;
+      if (newlyExpired) {
         registration.acknowledgement_expired = true;
         expired++;
       }
 
+      const previousStatus = registration.status;
       if (alsoReject && registration.status === 'shortlisted') {
         registration.status = 'rejected';
         statusUpdated++;
       }
       await this.registrationRepo.save(registration);
+
+      if (newlyExpired) {
+        await this.activity.record({
+          attendeeId: registration.attendee_id,
+          eventId: registration.event_id,
+          registrationId: registration.id,
+          kind: ACTIVITY_KIND.REGISTRATION_ACKNOWLEDGEMENT_EXPIRED,
+          source: ACTIVITY_SOURCE.ADMIN_PANEL,
+          metadata: { cause: 'admin_expired' },
+          ...this.adminActor(opts.adminId),
+        });
+      }
+      await this.recordStatusChange(registration, previousStatus, opts.adminId);
 
       recipients.push({
         email: registration.attendee.email,
@@ -653,7 +772,12 @@ export class AdminService {
     return { sent: result.sent, expired, statusUpdated, failed };
   }
 
-  async sendRejection(registrationIds: string[], alsoReject: boolean, customMessage = '') {
+  async sendRejection(
+    registrationIds: string[],
+    alsoReject: boolean,
+    customMessage = '',
+    adminId?: string,
+  ) {
     if (!Array.isArray(registrationIds) || registrationIds.length === 0) {
       throw new BadRequestException('At least one registration ID is required');
     }
@@ -678,8 +802,10 @@ export class AdminService {
           failed.push({ id, error: `Cannot reject from "${registration.status}"` });
           continue;
         }
+        const previousStatus = registration.status;
         registration.status = 'rejected';
         await this.registrationRepo.save(registration);
+        await this.recordStatusChange(registration, previousStatus, adminId);
         statusUpdated.push(id);
       }
 
@@ -698,13 +824,17 @@ export class AdminService {
     return { sent: result.sent, statusUpdated: statusUpdated.length, failed };
   }
 
-  async bulkUpdateStatus(registrationIds: string[], newStatus: string) {
+  async bulkUpdateStatus(
+    registrationIds: string[],
+    newStatus: string,
+    adminId?: string,
+  ) {
     const succeeded: Registration[] = [];
     const failed: { id: string; error: string }[] = [];
 
     for (const id of registrationIds) {
       try {
-        const reg = await this.updateRegistrationStatus(id, newStatus);
+        const reg = await this.updateRegistrationStatus(id, newStatus, adminId);
         succeeded.push(reg);
       } catch (err) {
         failed.push({ id, error: err.message });
@@ -754,6 +884,16 @@ export class AdminService {
     };
   }
 
+  /** For event-scope checks before a check-in write. */
+  async eventIdOfRegistration(registrationId: string): Promise<string> {
+    const reg = await this.registrationRepo.findOne({
+      where: { id: registrationId },
+      select: ['id', 'event_id'],
+    });
+    if (!reg) throw new NotFoundException('Registration not found');
+    return reg.event_id;
+  }
+
   async markAttendedFromScan(registrationId: string, adminId?: string) {
     const registration = await this.registrationRepo.findOne({
       where: { id: registrationId },
@@ -761,6 +901,8 @@ export class AdminService {
     });
     if (!registration) throw new NotFoundException('Registration not found');
 
+    const previousStatus = registration.status;
+    const wasCheckedIn = registration.checked_in;
     registration.status = 'attended';
     registration.checked_in = true;
     // Keep the first check-in time on a re-scan; it feeds the credits follow-up's
@@ -768,6 +910,23 @@ export class AdminService {
     // re-check-in gets a fresh time.
     registration.checked_in_at = registration.checked_in_at ?? new Date();
     const saved = await this.registrationRepo.save(registration);
+
+    await this.recordStatusChange(
+      saved,
+      previousStatus,
+      adminId,
+      ACTIVITY_SOURCE.QR_SCAN,
+    );
+    await this.activity.record({
+      attendeeId: saved.attendee_id,
+      eventId: saved.event_id,
+      registrationId: saved.id,
+      kind: ACTIVITY_KIND.CHECKIN_CHECKED_IN,
+      result: wasCheckedIn ? 'duplicate' : 'accepted',
+      source: ACTIVITY_SOURCE.QR_SCAN,
+      metadata: { status_before: previousStatus },
+      ...this.adminActor(adminId),
+    });
 
     // Queue the credits email after the check-in is saved. queueOnCheckin never
     // throws, but a failure here must not undo or fail the check-in either way.
@@ -782,6 +941,38 @@ export class AdminService {
       credits = { status: 'queue_error' };
     }
     return { ...saved, credits };
+  }
+
+  /**
+   * Reverses a QR check-in after an organizer voided the scan: no longer
+   * checked in, and "attended" goes back to the seat they held. Credits
+   * already emailed are left alone.
+   */
+  async undoCheckinFromVoid(registrationId: string, adminId?: string) {
+    const registration = await this.registrationRepo.findOne({
+      where: { id: registrationId },
+    });
+    if (!registration) throw new NotFoundException('Registration not found');
+    if (!registration.checked_in && registration.status !== 'attended')
+      return registration;
+
+    const previousStatus = registration.status;
+    registration.checked_in = false;
+    registration.checked_in_at = null;
+    if (registration.status === 'attended') registration.status = 'confirmed';
+    const saved = await this.registrationRepo.save(registration);
+
+    await this.recordStatusChange(saved, previousStatus, adminId);
+    await this.activity.record({
+      attendeeId: saved.attendee_id,
+      eventId: saved.event_id,
+      registrationId: saved.id,
+      kind: ACTIVITY_KIND.CHECKIN_UNDONE,
+      source: ACTIVITY_SOURCE.ADMIN_PANEL,
+      metadata: { via: 'scan_voided' },
+      ...this.adminActor(adminId),
+    });
+    return saved;
   }
 
   async getCheckinStats(eventId: string) {
@@ -808,104 +999,23 @@ export class AdminService {
     return qb.orderBy('a.name', 'ASC').getMany();
   }
 
-  async toggleCheckin(registrationId: string) {
+  async toggleCheckin(registrationId: string, adminId?: string) {
     const reg = await this.registrationRepo.findOne({ where: { id: registrationId } });
     if (!reg) throw new Error('Registration not found');
     reg.checked_in = !reg.checked_in;
     reg.checked_in_at = reg.checked_in ? new Date() : null;
-    return this.registrationRepo.save(reg);
-  }
-
-  async getUsers(page = 1, limit = 20) {
-    const [data, total] = await this.adminRepo.findAndCount({
-      order: { created_at: 'DESC' },
-      skip: (page - 1) * limit,
-      take: limit,
-      select: ['id', 'email', 'name', 'role', 'created_at'],
+    const saved = await this.registrationRepo.save(reg);
+    await this.activity.record({
+      attendeeId: saved.attendee_id,
+      eventId: saved.event_id,
+      registrationId: saved.id,
+      kind: saved.checked_in
+        ? ACTIVITY_KIND.CHECKIN_CHECKED_IN
+        : ACTIVITY_KIND.CHECKIN_UNDONE,
+      source: ACTIVITY_SOURCE.DESK,
+      ...this.adminActor(adminId),
     });
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
-  }
-
-  private assertValidRole(role: string): void {
-    if (!ADMIN_ROLES.includes(role as AdminRole)) {
-      throw new BadRequestException(`Invalid role. Must be one of: ${ADMIN_ROLES.join(', ')}`);
-    }
-  }
-
-  /**
-   * Locking every Super Admin out of the panel is unrecoverable without shell
-   * access to the database, so the last one can't be demoted or deleted.
-   */
-  private async assertNotLastSuperAdmin(user: Admin, action: 'demote' | 'delete'): Promise<void> {
-    if (user.role !== AdminRole.SUPER_ADMIN) return;
-    const superAdmins = await this.adminRepo.count({ where: { role: AdminRole.SUPER_ADMIN } });
-    if (superAdmins <= 1) {
-      throw new BadRequestException(
-        `Cannot ${action} the last Super Admin — promote another user first.`,
-      );
-    }
-  }
-
-  async createUser(data: { email: string; password: string; name: string; role?: string }) {
-    const existing = await this.adminRepo.findOne({ where: { email: data.email } });
-    if (existing) throw new BadRequestException('Email already exists');
-
-    const role = data.role ?? AdminRole.ORGANIZER;
-    this.assertValidRole(role);
-
-    const passwordHash = await bcrypt.hash(data.password, 10);
-    const user = this.adminRepo.create({
-      email: data.email,
-      password_hash: passwordHash,
-      name: data.name,
-      role,
-    });
-    const saved = await this.adminRepo.save(user);
-    return {
-      id: saved.id,
-      email: saved.email,
-      name: saved.name,
-      role: saved.role,
-      created_at: saved.created_at,
-    };
-  }
-
-  async updateUser(
-    id: string,
-    data: { email?: string; password?: string; name?: string; role?: string },
-  ) {
-    const user = await this.adminRepo.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-
-    if (data.role && data.role !== user.role) {
-      this.assertValidRole(data.role);
-      await this.assertNotLastSuperAdmin(user, 'demote');
-      user.role = data.role;
-    }
-    if (data.email) user.email = data.email;
-    if (data.name) user.name = data.name;
-    if (data.password) user.password_hash = await bcrypt.hash(data.password, 10);
-
-    const saved = await this.adminRepo.save(user);
-    return {
-      id: saved.id,
-      email: saved.email,
-      name: saved.name,
-      role: saved.role,
-      created_at: saved.created_at,
-    };
-  }
-
-  async deleteUser(id: string, actingAdminId?: string) {
-    if (actingAdminId && actingAdminId === id) {
-      throw new BadRequestException('You cannot delete your own account.');
-    }
-    const user = await this.adminRepo.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-    await this.assertNotLastSuperAdmin(user, 'delete');
-
-    await this.adminRepo.delete(id);
-    return { deleted: true };
+    return saved;
   }
 
   async getEventsPaginated(page = 1, limit = 20) {

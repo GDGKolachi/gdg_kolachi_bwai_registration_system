@@ -3,24 +3,29 @@ import { Outlet, Link, useLocation, Navigate } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
 import { BRAND_NAME, BRAND_TAGLINE_ADMIN } from '../constants/branding';
 import { useCurrentUser } from '../../features/admin/auth/use-current-user';
-import { logout } from '../../features/admin/auth/auth-service';
-import { MANAGEMENT_ROLES, CHECKIN_ROLES, ROLES, roleLabel, roleBadgeClass } from '../../features/admin/auth/roles';
+import { logout, saveCurrentUser } from '../../features/admin/auth/auth-service';
+import { authApi } from '../../features/admin/auth/auth-api';
+import { roleLabel, roleBadgeClass } from '../../features/admin/auth/roles';
 
-// `allow` mirrors the route gates in App.jsx — hiding a link is cosmetic,
-// the route gate and the backend are the real enforcement.
+// `need` mirrors the route gates in App.jsx (any of these permissions).
+// Hiding a link is cosmetic; the route gate and the backend enforce access.
 const navItems = [
-  { path: '/admin', label: 'Dashboard', exact: true, allow: MANAGEMENT_ROLES },
-  { path: '/admin/events', label: 'Events', allow: MANAGEMENT_ROLES },
-  { path: '/admin/event-types', label: 'Event Types', allow: MANAGEMENT_ROLES },
-  { path: '/admin/registrations', label: 'Registrations', allow: MANAGEMENT_ROLES },
-  { path: '/admin/exceptions', label: 'Exceptions', allow: MANAGEMENT_ROLES },
-  { path: '/admin/checkin', label: 'Check-in', allow: CHECKIN_ROLES },
-  { path: '/admin/hackathon-checkin', label: 'Hackathon Check-in', allow: CHECKIN_ROLES },
-  { path: '/admin/qr-scan', label: 'QR Scan', allow: CHECKIN_ROLES },
-  { path: '/admin/mobile-checkin', label: 'Mobile Check-in', allow: CHECKIN_ROLES },
-  { path: '/admin/credits', label: 'Cloud Credits', allow: CHECKIN_ROLES },
-  { path: '/admin/email-templates', label: 'Email Templates', allow: MANAGEMENT_ROLES },
-  { path: '/admin/users', label: 'Users', allow: [ROLES.SUPER_ADMIN] },
+  { path: '/admin', label: 'Dashboard', exact: true, need: ['dashboard.view'] },
+  { path: '/admin/events', label: 'Events', need: ['events.manage'] },
+  { path: '/admin/event-types', label: 'Event Types', need: ['events.manage'] },
+  { path: '/admin/event-day', label: 'Event Day', need: ['events.manage', 'communications.send'] },
+  { path: '/admin/registrations', label: 'Registrations', need: ['registrations.view'] },
+  { path: '/admin/attendees', label: 'Attendees', need: ['attendees.view'] },
+  { path: '/admin/talent-pools', label: 'Talent Pools', need: ['attendees.view'] },
+  { path: '/admin/exceptions', label: 'Exceptions', need: ['registrations.manage'] },
+  { path: '/admin/checkin', label: 'Check-in', need: ['checkin.scan'] },
+  { path: '/admin/hackathon-checkin', label: 'Hackathon Check-in', need: ['checkin.scan'] },
+  { path: '/admin/action-scan', label: 'Action Scanner', need: ['checkin.scan'] },
+  { path: '/admin/qr-actions', label: 'QR Actions', need: ['qr_actions.manage'] },
+  { path: '/admin/submissions', label: 'Submissions', need: ['qr_actions.manage', 'attendees.view'] },
+  { path: '/admin/credits', label: 'Cloud Credits', need: ['checkin.scan', 'credits.manage'] },
+  { path: '/admin/email-templates', label: 'Email Templates', need: ['communications.send'] },
+  { path: '/admin/users', label: 'Users & Access', need: ['users.manage'] },
 ];
 
 function initialsOf(name) {
@@ -42,7 +47,17 @@ function MenuIcon({ open, className = '' }) {
 
 export default function AdminLayout() {
   const location = useLocation();
-  const { user, role } = useCurrentUser();
+  const { user, role, can } = useCurrentUser();
+  const userId = user?.id;
+
+  // Pick up role, permission and event-scope changes made by a Super Admin
+  // since sign-in. A removed or expired account gets a 401 and is signed out.
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    authApi.me().then((fresh) => { if (live) saveCurrentUser(fresh); }).catch(() => {});
+    return () => { live = false; };
+  }, [userId]);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   // Mobile drawer
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -68,7 +83,7 @@ export default function AdminLayout() {
 
   if (!user) return <Navigate to="/admin/login" replace />;
 
-  const visibleNavItems = navItems.filter(item => !item.allow || item.allow.includes(role));
+  const visibleNavItems = navItems.filter(item => !item.need || can(item.need));
 
   const performLogout = () => {
     logout();

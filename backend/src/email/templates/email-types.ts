@@ -278,12 +278,29 @@ export interface TicketData {
   acknowledgeUrl: string;
   /** QR payload; ignored for online events. */
   qrData?: string | null;
+  /**
+   * Personal profile link, given only when the attendee has no password yet:
+   * the approval is where they first set one up (there is no sign-up page).
+   */
+  profileUrl?: string | null;
+}
+
+/** "Set up your profile" panel of the approval email: where a new attendee sets their password. */
+function profileSetup(k: Kit, url: string | null | undefined): string {
+  if (!url) return '';
+  return k.panel({
+    tone: 'info',
+    title: 'Set up your GDG Kolachi profile',
+    html: `${k.p('Your profile holds your entry pass, the event agenda and live updates. Open it and set a password: from then on you sign in with your email and password.', { size: 14 })}
+      ${k.button('Set up my password', url, { variant: 'secondary' })}
+      ${k.p('This link is personal. Please do not forward it.', { muted: true, size: 12 })}`,
+  });
 }
 
 const shortlisted: EmailDefinition<TicketData> = {
   name: 'Shortlisted / ticket',
   description:
-    'Sent when an attendee is shortlisted. Carries the QR ticket (in person) or the join card (online) and the confirm button.',
+    'Sent when an attendee is shortlisted (approved). Carries the QR ticket (in person) or the join card (online), the confirm button and, while the attendee has no password, the link to set up their profile password.',
   label: "You're shortlisted",
   accent: 'green',
   header: 'hero',
@@ -324,12 +341,13 @@ const shortlisted: EmailDefinition<TicketData> = {
           html: k.list([
             'Please take and keep a screenshot of your QR code and present it at the registration desk for a smooth and hassle-free check-in.',
             'Arrive 15 minutes before the scheduled time',
-            'Bring a valid ID matching your registration',
+            'Make sure to bring your original CNIC',
           ]),
         });
     return `${k.heading(c.heading)}${k.copy(c.intro)}${eventDetails(k, d.event)}
       ${c.cta ? k.button(c.cta, d.acknowledgeUrl) : ''}
       ${online ? joinCard(k, d.event, joinUrl(d.registrationId)) : d.qrData ? ticket(k, d.registrationId) : ''}
+      ${profileSetup(k, d.profileUrl)}
       ${instructions(k, d.event.special_instructions, 'Special instructions')}${important}${shareKit(k, d.event)}`;
   },
   sample: (variant) => ({
@@ -338,6 +356,7 @@ const shortlisted: EmailDefinition<TicketData> = {
     registrationId: SAMPLE_REG,
     acknowledgeUrl: ackUrl(SAMPLE_REG),
     qrData: JSON.stringify({ registrationId: SAMPLE_REG, name: 'Ayesha Khan' }),
+    profileUrl: 'https://register.gdgkolachi.com/me/sample-token',
   }),
 };
 
@@ -381,7 +400,9 @@ const reminder: EmailDefinition<ReminderData> = {
       ? `${k.p("Haven't confirmed yet? Confirm your spot now:", { muted: true, size: 14, center: true })}${k.button(c.cta, d.acknowledgeUrl)}`
       : '';
     return `${k.heading(c.heading)}${k.copy(c.intro)}${eventDetails(k, d.event)}${organizerNote(k, d.customMessage)}
-      ${instructions(k, d.event.special_instructions)}${pass}${confirm}${k.p('See you there! 🎉', { muted: true, size: 14 })}`;
+      ${instructions(k, d.event.special_instructions)}${pass}
+      ${d.event.is_online ? '' : k.panel({ tone: 'warning', html: '<strong>Make sure to bring your original CNIC.</strong>' })}
+      ${confirm}${k.p('See you there! 🎉', { muted: true, size: 14 })}`;
   },
   sample: (variant) => ({
     ...shortlisted.sample(variant),
@@ -849,6 +870,145 @@ const credits: EmailDefinition<CreditsData> = {
   }),
 };
 
+export interface MyEventLinkData {
+  name: string;
+  url: string;
+  /** Days the link keeps working. */
+  validDays: number;
+  /** Their next in-person pass, shown as a QR in the email. */
+  pass?: {
+    registrationId: string;
+    eventTitle: string;
+    date: string;
+    time?: string | null;
+    venue?: string | null;
+  } | null;
+}
+
+const myEventLink: EmailDefinition<MyEventLinkData> = {
+  name: 'Sign in to your GDG Kolachi profile',
+  description:
+    'Welcome and sign-in email for the attendee profile (My Event): the sign-in button, plus the pass QR of their next in-person event. Sent when an organizer emails it from a profile.',
+  label: 'Your GDG Kolachi profile',
+  accent: 'blue',
+  header: 'wordmark',
+  mascots: false,
+  cta: 'required',
+  defaults: {
+    subject: 'Welcome to your GDG Kolachi profile',
+    heading: 'Welcome, {{first_name}} 👋',
+    intro:
+      'Your **GDG Kolachi profile** is ready. Sign in to find your entry pass, the event agenda, live updates from the organizers and everything you have taken part in with us.',
+    cta_label: 'Sign in to my profile',
+  },
+  preheader: 'Your entry pass, agenda and updates, all in one place.',
+  variables: {
+    name: COMMON_VARS.name,
+    first_name: COMMON_VARS.first_name,
+    link: 'Personal sign-in link',
+    event_title: 'Next event with a pass (blank when none)',
+  },
+  vars: (d) => ({
+    name: d.name || 'there',
+    first_name: firstNameOf(d.name),
+    link: d.url,
+    event_title: d.pass?.eventTitle ?? '',
+  }),
+  attachments: (d) =>
+    d.pass
+      ? { qr: JSON.stringify({ registrationId: d.pass.registrationId }) }
+      : {},
+  body(d, k, c) {
+    const pass = d.pass
+      ? k.panel({
+          tone: 'success',
+          dashed: true,
+          center: true,
+          title: 'Your pass QR',
+          html: `${k.p(
+            `<strong>${escapeHtml(d.pass.eventTitle)}</strong>${
+              d.pass.date
+                ? ` · ${escapeHtml(formatEventDate(d.pass.date))}`
+                : ''
+            }${d.pass.time ? ` · ${escapeHtml(formatEventTime(d.pass.time))}` : ''}`,
+            { size: 14, center: true },
+          )}
+      <img src="cid:qrcode" alt="Pass QR code" width="200" height="200" style="display:block;width:200px;height:200px;margin:0 auto;border:8px solid #FFFFFF;" />
+      ${k.p('This is the main QR for the whole event: show it at the entrance, and again at booths, meals and sessions. It is also in your profile.', { muted: true, size: 13, center: true })}`,
+        })
+      : '';
+    return `${k.heading(c.heading)}${k.copy(c.intro)}
+      ${c.cta ? k.button(c.cta, d.url) : ''}
+      ${pass}
+      ${d.pass ? k.panel({ tone: 'warning', html: '<strong>Make sure to bring your original CNIC.</strong>' }) : ''}
+      ${k.p('Once you are in, set a password so you can sign in with your email any time.', { muted: true, size: 13 })}
+      ${k.fallbackLink(d.url, 'If the button does not work, open this link:')}
+      ${k.p(`This sign-in link is personal and works for ${d.validDays} days. Please do not forward it: anyone with it can open your profile and passes.`, { muted: true, size: 12 })}`;
+  },
+  sample: (variant) => ({
+    name: 'Ayesha Khan',
+    url: 'https://register.gdgkolachi.com/me/sample-token',
+    validDays: 120,
+    pass:
+      variant === 'no_pass'
+        ? null
+        : {
+            registrationId: SAMPLE_REG,
+            eventTitle: 'DevFest Karachi 2026',
+            date: '2026-12-20',
+            time: '09:30',
+            venue: 'Habib University',
+          },
+  }),
+};
+
+export interface PasswordResetData {
+  name: string;
+  url: string;
+  /** Minutes the link keeps working. */
+  validMinutes: number;
+}
+
+const passwordReset: EmailDefinition<PasswordResetData> = {
+  name: 'Reset profile password',
+  description:
+    'Sent when an attendee asks to reset (or first set) the password of their GDG Kolachi profile.',
+  label: 'Your GDG Kolachi profile',
+  accent: 'blue',
+  header: 'wordmark',
+  mascots: false,
+  cta: 'required',
+  defaults: {
+    subject: 'Set a new password for your GDG Kolachi profile',
+    heading: 'Hi {{first_name}}',
+    intro:
+      'We got a request to set a new password for your **GDG Kolachi profile**. Choose one with the button below.',
+    cta_label: 'Choose a new password',
+  },
+  preheader: 'Choose a new password for your GDG Kolachi profile.',
+  variables: {
+    name: COMMON_VARS.name,
+    first_name: COMMON_VARS.first_name,
+    link: 'Reset link',
+  },
+  vars: (d) => ({
+    name: d.name || 'there',
+    first_name: firstNameOf(d.name),
+    link: d.url,
+  }),
+  body(d, k, c) {
+    return `${k.heading(c.heading)}${k.copy(c.intro)}
+      ${c.cta ? k.button(c.cta, d.url) : ''}
+      ${k.fallbackLink(d.url, 'If the button does not work, open this link:')}
+      ${k.p(`The link works for ${d.validMinutes} minutes and only once. If you did not ask for this, ignore this email: your password stays as it is.`, { muted: true, size: 12 })}`;
+  },
+  sample: () => ({
+    name: 'Ayesha Khan',
+    url: 'https://register.gdgkolachi.com/me/reset/sample-token',
+    validMinutes: 60,
+  }),
+};
+
 export const EMAIL_DEFINITIONS = {
   shortlisted,
   reminder,
@@ -859,6 +1019,8 @@ export const EMAIL_DEFINITIONS = {
   team_payment_request: teamPaymentRequest,
   team_message: teamMessage,
   credits,
+  my_event_link: myEventLink,
+  password_reset: passwordReset,
 };
 
 export type EmailType = keyof typeof EMAIL_DEFINITIONS;
@@ -870,6 +1032,7 @@ export const EMAIL_TYPES = Object.keys(EMAIL_DEFINITIONS) as EmailType[];
 export const SAMPLE_VARIANTS: Partial<Record<EmailType, string[]>> = {
   shortlisted: ['in_person', 'online'],
   reminder: ['in_person', 'online'],
+  my_event_link: ['with_pass', 'no_pass'],
 };
 
 export function isEmailType(v: unknown): v is EmailType {

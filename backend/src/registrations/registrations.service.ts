@@ -28,6 +28,8 @@ import {
   REGISTRATION_MODE,
   TEAM_ORIGIN,
 } from '../common/constants/hackathon.constants';
+import { ActivityService } from '../activity/activity.service';
+import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
 
 /**
  * Event types where an attendee may hold only ONE registration across the whole
@@ -60,6 +62,7 @@ export class RegistrationsService {
     private roleCategoryRepo: Repository<RoleCategory>,
     @InjectRepository(AssessmentResponse)
     private assessmentRepo: Repository<AssessmentResponse>,
+    private activity: ActivityService,
   ) {}
 
   async checkEmail(email: string) {
@@ -205,6 +208,18 @@ export class RegistrationsService {
       best_project: isHackathon ? (dto.best_project ?? null) : null,
     });
     const saved = await this.registrationRepo.save(registration);
+    await this.activity.record({
+      attendeeId: saved.attendee_id,
+      eventId: saved.event_id,
+      registrationId: saved.id,
+      kind: ACTIVITY_KIND.REGISTRATION_CREATED,
+      actorType: 'attendee',
+      source: ACTIVITY_SOURCE.PUBLIC_FORM,
+      metadata: {
+        registration_mode: saved.registration_mode,
+        is_captain: false,
+      },
+    });
     if (assessment) {
       await this.assessmentRepo.save(
         this.assessmentRepo.create({
@@ -216,6 +231,15 @@ export class RegistrationsService {
           consent: true,
         }),
       );
+      await this.activity.record({
+        attendeeId: saved.attendee_id,
+        eventId: saved.event_id,
+        registrationId: saved.id,
+        kind: ACTIVITY_KIND.ASSESSMENT_SUBMITTED,
+        actorType: 'attendee',
+        source: ACTIVITY_SOURCE.PUBLIC_FORM,
+        metadata: { score: assessment.score, max_score: assessment.max_score },
+      });
     }
     return saved;
   }
@@ -225,6 +249,31 @@ export class RegistrationsService {
    * transaction so a failure on member 4 never leaves members 1-3 behind.
    */
   async registerTeam(dto: CreateTeamRegistrationDto): Promise<{ team: Team; registrations: Registration[] }> {
+    const result = await this.registerTeamInTransaction(dto);
+    // Logged after commit: an insert error inside the transaction would abort it.
+    for (const r of result.registrations) {
+      await this.activity.record({
+        attendeeId: r.attendee_id,
+        eventId: r.event_id,
+        registrationId: r.id,
+        kind: ACTIVITY_KIND.REGISTRATION_CREATED,
+        actorType: 'attendee',
+        source: ACTIVITY_SOURCE.TEAM_FORM,
+        metadata: {
+          registration_mode: r.registration_mode,
+          is_captain: r.is_captain,
+          team_id: result.team.id,
+          team_number: result.team.team_number,
+          team_name: result.team.name,
+        },
+      });
+    }
+    return result;
+  }
+
+  private async registerTeamInTransaction(
+    dto: CreateTeamRegistrationDto,
+  ): Promise<{ team: Team; registrations: Registration[] }> {
     return this.registrationRepo.manager.transaction(async (manager) => {
       const event = await manager.findOne(Event, {
         where: { id: dto.event_id },
@@ -552,11 +601,32 @@ export class RegistrationsService {
       relations: ['event'],
     });
     if (!registration) throw new NotFoundException('Registration not found');
+
+    // Repeat clicks on an already-acknowledged link are not logged: mail
+    // scanners open these links too, and the repeats carry no signal.
+    const logAttempt = (result: 'accepted' | 'rejected', reason?: string) =>
+      this.activity.record({
+        attendeeId: registration.attendee_id,
+        eventId: registration.event_id,
+        registrationId: registration.id,
+        kind: ACTIVITY_KIND.REGISTRATION_ACKNOWLEDGED,
+        result,
+        reason: reason ?? null,
+        actorType: 'attendee',
+        source: ACTIVITY_SOURCE.EMAIL_LINK,
+      });
+
     if (registration.status !== 'shortlisted') {
       if (registration.acknowledged) {
         throw new BadRequestException('ALREADY_ACKNOWLEDGED');
       }
-      throw new BadRequestException('Acknowledgement is only available after you have been shortlisted.');
+      await logAttempt(
+        'rejected',
+        `not shortlisted (status "${registration.status}")`,
+      );
+      throw new BadRequestException(
+        'Acknowledgement is only available after you have been shortlisted.',
+      );
     }
 
     if (registration.acknowledged) {
@@ -564,6 +634,7 @@ export class RegistrationsService {
     }
 
     if (registration.acknowledgement_expired) {
+      await logAttempt('rejected', 'acknowledgement expired');
       throw new BadRequestException('ACKNOWLEDGEMENT_EXPIRED');
     }
 
@@ -572,11 +643,18 @@ export class RegistrationsService {
       event.acknowledgement_locked ||
       (event.acknowledgement_deadline && new Date(event.acknowledgement_deadline) < new Date());
     if (isLocked) {
+      await logAttempt(
+        'rejected',
+        event.acknowledgement_locked
+          ? 'acknowledgements locked'
+          : 'deadline passed',
+      );
       throw new BadRequestException('ACKNOWLEDGEMENT_EXPIRED');
     }
 
     registration.acknowledged = true;
     await this.registrationRepo.save(registration);
+    await logAttempt('accepted');
     return registration;
   }
 

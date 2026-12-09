@@ -1,4 +1,14 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn, OneToMany, OneToOne } from 'typeorm';
+import type { AgendaItem } from '../event-day/agenda.util';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+  OneToOne,
+} from 'typeorm';
 import { Registration } from './registration.entity';
 import { EventType } from './event-type.entity';
 import { Team } from './team.entity';
@@ -116,6 +126,10 @@ export class Event {
    */
   @Column({ type: 'jsonb', nullable: true })
   assessment: AssessmentConfig | null;
+
+  /** Event-day schedule shown to attendees (event-day/agenda.util.ts). */
+  @Column({ type: 'jsonb', nullable: true })
+  agenda: AgendaItem[] | null;
 
   /**
    * Extra single-choice questions shown to everyone on the registration form,

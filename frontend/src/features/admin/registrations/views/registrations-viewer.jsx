@@ -4,7 +4,6 @@ import { useAdminEvents, useLockAcknowledgements, useUnlockAcknowledgements } fr
 import { useAdminRegistrations, useUpdateRegistrationStatus, useBulkUpdateStatus, useEventAmbassadors, useSendReminder, useSendRejection, useSendAcknowledgementExpired, useSendWhatsappGroup, useImportCsvStatus, useDeleteRegistration, useRestoreRegistration } from '../admin-registration-repository';
 import { adminRegistrationApi } from '../admin-registration-api';
 import { useCurrentUser } from '../../auth/use-current-user';
-import { MANAGEMENT_ROLES } from '../../auth/roles';
 import RegistrationDetailDrawer from '../components/registration-detail-drawer';
 import TeamsGrid from '../components/teams-grid';
 import { toTeamRow } from '../team-row';
@@ -479,9 +478,9 @@ function MultiSelect({ label, options, value, onChange, renderLabel }) {
 }
 
 export default function RegistrationsViewer() {
-  const { hasRole } = useCurrentUser();
+  const { can } = useCurrentUser();
   // Volunteers never reach this page, but keep the destructive actions gated anyway.
-  const canManage = hasRole(MANAGEMENT_ROLES);
+  const canManage = can('registrations.manage');
   const { data: events } = useAdminEvents();
   const [selectedEvent, setSelectedEvent] = useState('');
   const { data: ambassadorOptions } = useEventAmbassadors(selectedEvent);
@@ -1212,9 +1211,11 @@ export default function RegistrationsViewer() {
         </div>
         {selectedEvent && (
           <>
-            <button type="button" className="ui-btn-secondary w-full shrink-0 sm:w-auto" onClick={handleExport}>
-              Export CSV
-            </button>
+            {can('registrations.export') && (
+              <button type="button" className="ui-btn-secondary w-full shrink-0 sm:w-auto" onClick={handleExport}>
+                Export CSV
+              </button>
+            )}
             <button
               type="button"
               className="ui-btn-secondary w-full shrink-0 sm:w-auto"
@@ -1455,7 +1456,7 @@ export default function RegistrationsViewer() {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-            <button
+            {can('registrations.export') && <button
               type="button"
               onClick={() => handleExport(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-600 px-2.5 py-1.5 text-[0.7rem] font-semibold text-white shadow-sm hover:bg-slate-700 sm:px-3 sm:text-xs"
@@ -1465,7 +1466,7 @@ export default function RegistrationsViewer() {
               </svg>
               Export selected
               <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[0.65rem]">{selectedIds.size}</span>
-            </button>
+            </button>}
             <button
               type="button"
               onClick={openReminderModal}

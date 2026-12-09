@@ -9,6 +9,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import * as QRCode from 'qrcode';
 import { generateToken, siteOrigin } from './credits.util';
+import { ActivityService } from '../activity/activity.service';
+import { ACTIVITY_KIND, ACTIVITY_SOURCE } from '../activity/activity.constants';
 
 export type CreditSource =
   | 'qr_scan'
@@ -88,7 +90,10 @@ function rowsOf(result: any): any[] {
 export class CreditsService {
   private readonly logger = new Logger(CreditsService.name);
 
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly activity: ActivityService,
+  ) {}
 
   private async q(sql: string, params: any[] = []): Promise<any[]> {
     return rowsOf(await this.db.query(sql, params));
@@ -338,16 +343,29 @@ export class CreditsService {
   async confirm(registrationId: string, adminId: string): Promise<CreditsView> {
     const reg = await this.loadRegistration(registrationId);
     await this.insertRow(reg, 'admin', adminId, 'not_sent');
-    await this.q(
+    const updated = await this.q(
       `UPDATE credit_redemptions SET redeemed_at = now(), redeemed_via = 'volunteer',
               redeemed_by_admin_id = $2, updated_at = now()
-        WHERE registration_id = $1 AND redeemed_at IS NULL`,
+        WHERE registration_id = $1 AND redeemed_at IS NULL
+        RETURNING id`,
       [registrationId, adminId],
     );
+    if (updated.length > 0) {
+      await this.activity.recordForRegistration(registrationId, {
+        kind: ACTIVITY_KIND.CREDITS_REDEEMED,
+        actorType: 'admin',
+        actorId: adminId,
+        source: ACTIVITY_SOURCE.ADMIN_PANEL,
+        metadata: { via: 'volunteer' },
+      });
+    }
     return toView(await this.getRow(registrationId));
   }
 
-  async unconfirm(registrationId: string): Promise<CreditsView> {
+  async unconfirm(
+    registrationId: string,
+    adminId?: string,
+  ): Promise<CreditsView> {
     await this.loadRegistration(registrationId);
     const row = await this.getRow(registrationId);
     if (!row)
@@ -358,6 +376,14 @@ export class CreditsService {
         WHERE registration_id = $1`,
       [registrationId],
     );
+    if (row.redeemed_at) {
+      await this.activity.recordForRegistration(registrationId, {
+        kind: ACTIVITY_KIND.CREDITS_UNCONFIRMED,
+        actorType: adminId ? 'admin' : 'system',
+        actorId: adminId ?? null,
+        source: ACTIVITY_SOURCE.ADMIN_PANEL,
+      });
+    }
     return toView(await this.getRow(registrationId));
   }
 
@@ -454,7 +480,7 @@ export class CreditsService {
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(token))
       throw new NotFoundException('Not found');
     const [row] = await this.q(
-      `SELECT cr.id, cr.token, cr.redeemed_at, a.name, e.title AS event_title,
+      `SELECT cr.id, cr.registration_id, cr.token, cr.redeemed_at, a.name, e.title AS event_title,
               e.credits_claim_url, e.credits_video_url
          FROM credit_redemptions cr
          JOIN registrations r ON r.id = cr.registration_id AND r.deleted_at IS NULL
@@ -495,6 +521,14 @@ export class CreditsService {
         WHERE id = $1 RETURNING redeemed_at`,
       [row.id],
     );
+    if (!row.redeemed_at) {
+      await this.activity.recordForRegistration(row.registration_id, {
+        kind: ACTIVITY_KIND.CREDITS_REDEEMED,
+        actorType: 'attendee',
+        source: ACTIVITY_SOURCE.CREDITS_PAGE,
+        metadata: { via: 'attendee' },
+      });
+    }
     return { redeemed: true, redeemed_at: updated.redeemed_at };
   }
 
