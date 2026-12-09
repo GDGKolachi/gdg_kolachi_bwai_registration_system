@@ -14,6 +14,8 @@ export default function AccessForm({ form, setForm, events, editing, isSelf, err
   const custom = form.role !== ROLES.SUPER_ADMIN && !sameSet(form.permissions, preset);
   const forced = requiredBy(form.permissions);
   const locked = isSelf || form.role === ROLES.SUPER_ADMIN;
+  // An outside account: it must name its events and must end.
+  const isPartner = form.role === ROLES.HIRING_PARTNER;
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const pickRole = (role) => set({ role, permissions: presetFor(role) });
@@ -111,7 +113,9 @@ export default function AccessForm({ form, setForm, events, editing, isSelf, err
           <div className="sm:col-span-2">
             <h3 className="text-sm font-semibold text-slate-900">Events</h3>
             <p className="text-xs text-slate-500">
-              Limit check-in and scanning to some events. Leave all unticked for every event.
+              {isPartner
+                ? 'Required. A hiring partner sees candidates for these events only.'
+                : 'Limit check-in, scanning and the candidates sheet to some events. Leave all unticked for every event.'}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {shownEvents.map((e) => {
@@ -130,14 +134,21 @@ export default function AccessForm({ form, setForm, events, editing, isSelf, err
               )}
             </div>
             <p className="mt-1.5 text-xs font-medium text-slate-600">
-              {form.event_ids.length ? `Limited to ${form.event_ids.length} event${form.event_ids.length > 1 ? 's' : ''}` : 'Every event'}
+              {form.event_ids.length
+                ? `Limited to ${form.event_ids.length} event${form.event_ids.length > 1 ? 's' : ''}`
+                : isPartner ? 'No event chosen yet' : 'Every event'}
             </p>
+            {errors.event_ids && <div className="mt-1 text-xs font-medium text-gdg-red">{errors.event_ids}</div>}
           </div>
           <div>
             <label className="ui-label-sentence" htmlFor="u-exp">Access ends</label>
             <input id="u-exp" type="datetime-local" className="ui-input" value={form.access_expires_at}
               onChange={(e) => set({ access_expires_at: e.target.value })} />
-            <p className="mt-1 text-xs text-slate-500">Optional. For volunteers and mentors, set it to the end of the event.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {isPartner
+                ? 'Required. A week or two after the event is usually enough.'
+                : 'Optional. For volunteers and mentors, set it to the end of the event.'}
+            </p>
             {errors.access_expires_at && <div className="mt-1 text-xs font-medium text-gdg-red">{errors.access_expires_at}</div>}
           </div>
           <div>

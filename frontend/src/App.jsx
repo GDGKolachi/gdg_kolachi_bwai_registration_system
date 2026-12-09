@@ -16,6 +16,7 @@ import MyEventPage from './features/my-event/views/my-event-page';
 import PasswordReset from './features/my-event/views/password-reset';
 import StationPage from './features/my-event/views/station-page';
 import ShareCard from './features/share-card/views/share-card';
+import CandidatesSheet from './features/admin/hiring/views/candidates-sheet';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
 import EventCrud from './features/admin/event-management/views/event-crud';
@@ -113,6 +114,8 @@ function App() {
         <Route path="hackathon-checkin/:eventId" element={<AuthGate need={['checkin.scan']}><HackathonCheckinView /></AuthGate>} />
         <Route path="teams/:eventId" element={<AuthGate need={['teams.manage']}><TeamsManagement /></AuthGate>} />
         <Route path="assessments/:eventId" element={<AuthGate need={['registrations.view']}><AssessmentResponses /></AuthGate>} />
+        <Route path="hiring" element={<AuthGate need={['hiring.view']}><CandidatesSheet /></AuthGate>} />
+        <Route path="hiring/:eventId" element={<AuthGate need={['hiring.view']}><CandidatesSheet /></AuthGate>} />
         <Route path="qr-scan" element={<Navigate to="/admin/action-scan" replace />} />
         <Route path="event-day" element={<AuthGate need={['events.manage', 'communications.send']}><EventDayAdmin /></AuthGate>} />
         <Route path="qr-actions" element={<AuthGate need={['qr_actions.manage']}><QrActionsManager /></AuthGate>} />

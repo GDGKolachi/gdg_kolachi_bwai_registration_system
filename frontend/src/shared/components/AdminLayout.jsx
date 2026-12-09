@@ -17,6 +17,7 @@ const navItems = [
   { path: '/admin/registrations', label: 'Registrations', need: ['registrations.view'] },
   { path: '/admin/attendees', label: 'Attendees', need: ['attendees.view'] },
   { path: '/admin/talent-pools', label: 'Talent Pools', need: ['attendees.view'] },
+  { path: '/admin/hiring', label: 'Candidates', need: ['hiring.view'] },
   { path: '/admin/exceptions', label: 'Exceptions', need: ['registrations.manage'] },
   { path: '/admin/checkin', label: 'Check-in', need: ['checkin.scan'] },
   { path: '/admin/hackathon-checkin', label: 'Hackathon Check-in', need: ['checkin.scan'] },
