@@ -15,6 +15,7 @@ import MyEventRequest from './features/my-event/views/my-event-request';
 import MyEventPage from './features/my-event/views/my-event-page';
 import PasswordReset from './features/my-event/views/password-reset';
 import StationPage from './features/my-event/views/station-page';
+import ShareCard from './features/share-card/views/share-card';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
 import EventCrud from './features/admin/event-management/views/event-crud';
@@ -78,6 +79,7 @@ function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<EventList />} />
+        <Route path="/im-attending" element={<ShareCard />} />
         <Route path="/events/:id" element={<EventDetail />} />
         <Route path="/workshops/:id" element={<EventDetail />} />
         <Route path="/register/:eventId" element={<RegistrationForm />} />
