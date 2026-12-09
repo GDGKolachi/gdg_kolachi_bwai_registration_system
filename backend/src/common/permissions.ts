@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   'talent_pools.manage',
   'teams.manage',
   'credits.manage',
+  'hiring.view',
   'users.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -47,6 +48,8 @@ export const ROLE_PRESETS: Record<AdminRole, Permission[]> = {
     'talent_pools.recommend',
   ],
   [AdminRole.VOLUNTEER]: ['checkin.scan'],
+  // Nothing but the candidates sheet, for the events the account is limited to.
+  [AdminRole.HIRING_PARTNER]: ['hiring.view'],
 };
 
 /** Adds implied keys, drops unknown ones, keeps catalogue order. */

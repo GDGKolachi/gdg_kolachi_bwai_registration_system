@@ -47,6 +47,12 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
+    label: 'Hiring',
+    items: [
+      { key: 'hiring.view', label: 'Hiring candidates', description: 'The candidates sheet: answers from people who agreed to share them, without contact details.' },
+    ],
+  },
+  {
     label: 'Admin',
     items: [{ key: 'users.manage', label: 'Admin accounts', description: 'Create accounts and set their access.' }],
   },
@@ -69,6 +75,7 @@ export const ROLE_PRESETS = {
   [ROLES.ORGANIZER]: PERMISSIONS.filter((p) => p !== 'users.manage'),
   [ROLES.MENTOR]: ['checkin.scan', 'attendees.view', 'attendees.notes', 'talent_pools.recommend'],
   [ROLES.VOLUNTEER]: ['checkin.scan'],
+  [ROLES.HIRING_PARTNER]: ['hiring.view'],
 };
 
 /** Adds what each permission needs, in catalogue order. */
@@ -109,6 +116,8 @@ const HOMES = [
   ['registrations.view', '/admin/registrations'],
   ['events.manage', '/admin/events'],
   ['users.manage', '/admin/users'],
+  // Last, so it is only the landing page for an account with nothing else.
+  ['hiring.view', '/admin/hiring'],
 ];
 
 export function homePathFor(user) {

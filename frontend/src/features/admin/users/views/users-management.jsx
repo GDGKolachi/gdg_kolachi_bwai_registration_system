@@ -121,6 +121,10 @@ export default function UsersManagement() {
     if (form.access_expires_at && new Date(form.access_expires_at).getTime() <= Date.now()) {
       errs.access_expires_at = 'Pick a time in the future';
     }
+    if (form.role === ROLES.HIRING_PARTNER && !isSelf) {
+      if (form.event_ids.length === 0) errs.event_ids = 'Choose at least one event for a hiring partner';
+      if (!form.access_expires_at) errs.access_expires_at = 'Set when this hiring partner\u2019s access ends';
+    }
     return errs;
   };
 

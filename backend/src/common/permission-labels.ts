@@ -16,5 +16,6 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'talent_pools.manage': 'Manage talent pools',
   'teams.manage': 'Hackathon teams',
   'credits.manage': 'Manage cloud credits',
+  'hiring.view': 'Hiring candidates',
   'users.manage': 'Admin accounts',
 };
