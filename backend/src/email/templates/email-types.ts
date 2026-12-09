@@ -191,10 +191,15 @@ function joinCard(
  * (section "I'm attending · Attendee share kit") and served from
  * frontend/public/email/<theme>/. Events without a kit get no share block.
  */
-const SHARE_KITS: Record<string, { image: string; hashtags: string }> = {
+const SHARE_KITS: Record<
+  string,
+  { image: string; hashtags: string; cardPath?: string }
+> = {
   'devfest-2026': {
     image: 'email/devfest-2026/im-attending.jpg',
     hashtags: '#DevFest #DevFest2026 #GDGKolachi',
+    // Page where attendees add their own photo and name (frontend share-card).
+    cardPath: 'im-attending',
   },
 };
 
@@ -218,10 +223,13 @@ function shareKit(k: Kit, e: EmailEvent): string {
     html: `${k.image(imageUrl, `I'm attending ${e.title}`, 300, 400, { link: imageUrl })}
       <div style="height:16px;line-height:16px;font-size:0;">&nbsp;</div>
       <div style="text-align:left;">${k.olist([
-        'Save the image with the button below.',
+        kit.cardPath
+          ? 'Make your own card with your photo and name, or save the image above.'
+          : 'Save the image with the button below.',
         'Post it on LinkedIn with the caption below, or in your own words.',
         'Tag Google Developer Group Kolachi so we can reshare it.',
       ])}</div>
+      ${kit.cardPath ? k.button('Make my card with my photo', `${emailAssetBase()}/${kit.cardPath}`) : ''}
       ${k.button('Download the image', imageUrl, { variant: 'secondary' })}
       ${k.p(k.link('Open a LinkedIn post with this caption', linkedin), { size: 14, center: true })}
       <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 4px;"><tr><td style="padding:12px 14px;background:${k.t.cardBg};border:1px solid ${k.t.border};text-align:left;">${k.p(escapeHtml(caption), { size: 14 })}</td></tr></table>`,
