@@ -23,7 +23,7 @@ import type { ThemeId } from './templates/kit';
 
 const CACHE_MS = 30_000;
 const COPY_FIELDS = ['subject', 'heading', 'intro', 'cta_label'] as const;
-const MAX_LENGTH = { subject: 200, heading: 200, intro: 4000, cta_label: 60 };
+const MAX_LENGTH = { subject: 200, heading: 200, intro: 8000, cta_label: 60 };
 
 interface Config {
   theme: ThemeId;

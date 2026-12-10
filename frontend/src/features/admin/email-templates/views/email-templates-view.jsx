@@ -11,6 +11,7 @@ import {
 import { effectiveCopy, isDirty, overridesFrom, unknownVariables, VARIANT_LABELS } from '../email-templates-service';
 import { useDebounce } from '../../../../shared/hooks/useDebounce';
 import { useCurrentUser } from '../../auth/use-current-user';
+import RichTextEditor from '../components/rich-text-editor';
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
@@ -64,6 +65,16 @@ function Editor({ type, themes, globalTheme }) {
   const [device, setDevice] = useState('desktop');
   const [testEmail, setTestEmail] = useState(user?.email ?? '');
   const lastField = useRef('intro');
+  // The message editor is uncontrolled: loading other text remounts it.
+  const [editorKey, setEditorKey] = useState(0);
+  const editorIntro = useRef(form.intro);
+  const loadForm = (next) => {
+    setForm(next);
+    if ((next.intro ?? '') !== (editorIntro.current ?? '')) {
+      editorIntro.current = next.intro;
+      setEditorKey((k) => k + 1);
+    }
+  };
   const fieldRefs = useRef({});
 
   const save = useSaveEmailTemplate();
@@ -80,7 +91,8 @@ function Editor({ type, themes, globalTheme }) {
   const dirty = isDirty(form, type);
   const unknown = unknownVariables(form, type.variables);
 
-  // Picking another email type or saving refreshes the saved copy.
+  // Saving refreshes the saved copy (the editor already shows it; another
+  // email type remounts this whole component).
   useEffect(() => { setForm(effectiveCopy(type)); }, [type]);
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -90,6 +102,10 @@ function Editor({ type, themes, globalTheme }) {
     const field = lastField.current;
     const el = fieldRefs.current[field];
     const token = `{{${name}}}`;
+    if (field === 'intro') {
+      el?.insertText(token);
+      return;
+    }
     const value = form[field] ?? '';
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
@@ -113,7 +129,7 @@ function Editor({ type, themes, globalTheme }) {
     if (!confirm(`Reset "${type.name}" to the built-in default text?`)) return;
     try {
       await reset.mutateAsync(type.type);
-      setForm({ ...type.defaults, cta_label: type.defaults.cta_label ?? '' });
+      loadForm({ ...type.defaults, cta_label: type.defaults.cta_label ?? '' });
       toast.success('Back to the default text');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not reset');
@@ -160,8 +176,20 @@ function Editor({ type, themes, globalTheme }) {
 
         <Field id="tpl-subject" label="Subject"><input {...input('subject')} data-testid="tpl-subject" /></Field>
         <Field id="tpl-heading" label="Heading"><input {...input('heading')} /></Field>
-        <Field id="tpl-intro" label="Intro" hint="**bold** works. A blank line starts a new paragraph.">
-          <textarea {...input('intro', { rows: 5, className: 'ui-input resize-y' })} />
+        <Field id="tpl-intro" label="Message" hint="Add headings, links, lists, callouts and buttons from the toolbar. Links and buttons can point to a {{variable}} link.">
+          <RichTextEditor
+            key={editorKey}
+            id="tpl-intro"
+            ref={(el) => { fieldRefs.current.intro = el; }}
+            value={form.intro ?? ''}
+            onChange={(intro) => {
+              editorIntro.current = intro;
+              setForm((f) => ({ ...f, intro }));
+            }}
+            onFocus={track('intro')}
+            variables={type.variables}
+            placeholder={type.defaults.intro ?? ''}
+          />
         </Field>
         {type.cta !== 'none' && (
           <Field
@@ -200,7 +228,7 @@ function Editor({ type, themes, globalTheme }) {
           <button type="button" className="ui-btn-primary" onClick={onSave} disabled={!dirty || save.isPending} data-testid="tpl-save">
             {save.isPending ? 'Saving…' : 'Save'}
           </button>
-          <button type="button" className="ui-btn-secondary" onClick={() => setForm(effectiveCopy(type))} disabled={!dirty}>
+          <button type="button" className="ui-btn-secondary" onClick={() => loadForm(effectiveCopy(type))} disabled={!dirty}>
             Discard changes
           </button>
           <button type="button" className="ui-btn-secondary ml-auto" onClick={onReset} disabled={!type.customized || reset.isPending}>

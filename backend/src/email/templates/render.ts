@@ -5,16 +5,11 @@ import {
   EmailType,
   AttachmentHints,
 } from './email-types';
-import {
-  CopyOverrides,
-  fillHtml,
-  fillPlain,
-  mergeCopy,
-  unknownVariables,
-} from './copy';
+import { CopyOverrides, fillPlain, mergeCopy, unknownVariables } from './copy';
 import { makeKit, ThemeId } from './kit';
 import { renderLayout, themeTokens } from './themes';
 import { htmlToText } from './format';
+import { renderRichCopy } from './rich-copy';
 
 export interface RenderedEmail {
   subject: string;
@@ -53,7 +48,7 @@ export function renderEmail<T extends EmailType>(
   const kit = makeKit(tokens, def.accent);
   const body = def.body(data, kit, {
     heading: fillPlain(copy.heading, vars),
-    intro: fillHtml(copy.intro, vars),
+    intro: renderRichCopy(copy.intro, vars, kit),
     cta:
       def.cta === 'required'
         ? cta || fillPlain(def.defaults.cta_label || '', vars)
