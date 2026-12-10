@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import Layout from './shared/components/Layout';
 import AdminLayout from './shared/components/AdminLayout';
@@ -36,9 +37,11 @@ import TalentPools from './features/admin/attendees/views/talent-pools';
 import CreditsDashboard from './features/admin/credits/views/credits-dashboard';
 import EventDayAdmin from './features/admin/event-day/views/event-day-admin';
 import UsersManagement from './features/admin/users/views/users-management';
-import EmailTemplatesView from './features/admin/email-templates/views/email-templates-view';
 import { useCurrentUser } from './features/admin/auth/use-current-user';
 import { roleLabel } from './features/admin/auth/roles';
+
+// The rich text editor is heavy: load the page only when an admin opens it.
+const EmailTemplatesView = lazy(() => import('./features/admin/email-templates/views/email-templates-view'));
 
 function NoAccessPage() {
   const { role } = useCurrentUser();
@@ -125,7 +128,7 @@ function App() {
         <Route path="attendees/:id" element={<AuthGate need={['attendees.view']}><AttendeeProfile /></AuthGate>} />
         <Route path="talent-pools" element={<AuthGate need={['attendees.view']}><TalentPools /></AuthGate>} />
         <Route path="credits" element={<AuthGate need={['checkin.scan', 'credits.manage']}><CreditsDashboard /></AuthGate>} />
-        <Route path="email-templates" element={<AuthGate need={['communications.send']}><EmailTemplatesView /></AuthGate>} />
+        <Route path="email-templates" element={<AuthGate need={['communications.send']}><Suspense fallback={<p className="py-24 text-center text-sm text-slate-500">Loading email templates…</p>}><EmailTemplatesView /></Suspense></AuthGate>} />
         <Route path="no-access" element={<AuthGate><NoAccessPage /></AuthGate>} />
         <Route path="users" element={<AuthGate need={['users.manage']}><UsersManagement /></AuthGate>} />
       </Route>

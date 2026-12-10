@@ -58,13 +58,29 @@ export function makeKit(t: ThemeTokens, accent: Accent) {
       return `<p style="margin:0 0 16px;${font}font-size:${opts.size ?? 16}px;line-height:1.6;color:${opts.muted ? t.muted : t.text};${opts.center ? 'text-align:center;' : ''}">${html}</p>`;
     },
 
-    /** Admin-written copy that is already escaped and formatted into paragraphs. */
+    /** Admin-written copy, already rendered from its markup by renderRichCopy. */
     copy(html: string): string {
-      return html
-        .split('\n\n')
-        .filter((para) => para.trim())
-        .map((para) => kit.p(para))
-        .join('');
+      return html;
+    },
+
+    /** A section heading inside the body (below the email's own heading). */
+    subheading(text: string, level: 2 | 3 = 2): string {
+      const size = level === 2 ? 20 : 17;
+      return `<h${level} style="margin:24px 0 10px;font-family:${t.headingFont};font-size:${size}px;line-height:1.3;font-weight:700;color:${t.text};">${escapeHtml(text)}</h${level}>`;
+    },
+
+    /** A link inside running text. `html` is trusted markup. */
+    inlineLink(html: string, url: string): string {
+      return `<a href="${escapeHtml(url)}" style="color:${t.link};text-decoration:underline;">${html}</a>`;
+    },
+
+    divider(): string {
+      return `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;"><tr><td style="border-top:1px solid ${t.border};font-size:0;line-height:0;height:1px;">&nbsp;</td></tr></table>`;
+    },
+
+    /** Spacing below content that has none of its own (lists). */
+    block(html: string): string {
+      return `<div style="margin:0 0 16px;">${html}</div>`;
     },
 
     link(label: string, url: string): string {

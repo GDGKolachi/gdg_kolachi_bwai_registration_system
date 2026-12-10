@@ -15,6 +15,10 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.21",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "axios": "^1.13.6",
     "dompurify": "^3.3.3",
     "marked": "^17.0.5",

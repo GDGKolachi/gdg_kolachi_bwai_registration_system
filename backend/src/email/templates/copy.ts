@@ -1,5 +1,3 @@
-import { escapeHtml } from './format';
-
 /** The four admin-editable parts of an email. */
 export interface EmailCopy {
   subject: string;
@@ -30,21 +28,6 @@ export function fillPlain(text: string, vars: Record<string, string>): string {
     .replace(/[\r\n]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
-}
-
-/**
- * Admin copy to HTML: the text and every value are escaped, **bold** is kept,
- * a blank line starts a new paragraph (split on "\n\n" by the kit) and a
- * single line break stays a line break.
- */
-export function fillHtml(text: string, vars: Record<string, string>): string {
-  const escaped = escapeHtml(text.replace(/\r\n/g, '\n').trim());
-  return escaped
-    .replace(VAR, (_m, k: string) => escapeHtml(vars[k.toLowerCase()] ?? ''))
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .split(/\n{2,}/)
-    .map((para) => para.replace(/\n/g, '<br />'))
-    .join('\n\n');
 }
 
 /** Defaults, with any non-empty override on top. A blank override means "use the default". */
