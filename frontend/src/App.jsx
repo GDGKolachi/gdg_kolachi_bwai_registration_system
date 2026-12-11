@@ -18,6 +18,7 @@ import PasswordReset from './features/my-event/views/password-reset';
 import StationPage from './features/my-event/views/station-page';
 import ShareCard from './features/share-card/views/share-card';
 import CandidatesSheet from './features/admin/hiring/views/candidates-sheet';
+import PitchGuestsView from './features/admin/pitch-guests/views/pitch-guests-view';
 import Login from './features/admin/auth/views/login';
 import DashboardHome from './features/admin/dashboard/views/dashboard-home';
 import EventCrud from './features/admin/event-management/views/event-crud';
@@ -123,6 +124,7 @@ function App() {
         <Route path="event-day" element={<AuthGate need={['events.manage', 'communications.send']}><EventDayAdmin /></AuthGate>} />
         <Route path="qr-actions" element={<AuthGate need={['qr_actions.manage']}><QrActionsManager /></AuthGate>} />
         <Route path="action-scan" element={<AuthGate need={['checkin.scan']}><ActionScanner /></AuthGate>} />
+        <Route path="pitch-guests" element={<AuthGate need={['checkin.scan']}><PitchGuestsView /></AuthGate>} />
         <Route path="submissions" element={<AuthGate need={['qr_actions.manage', 'attendees.view']}><FormSubmissions /></AuthGate>} />
         <Route path="attendees" element={<AuthGate need={['attendees.view']}><AttendeeDirectory /></AuthGate>} />
         <Route path="attendees/:id" element={<AuthGate need={['attendees.view']}><AttendeeProfile /></AuthGate>} />

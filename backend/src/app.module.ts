@@ -33,6 +33,7 @@ import { MeModule } from './me/me.module';
 import { AccessModule } from './access/access.module';
 import { EventDayModule } from './event-day/event-day.module';
 import { HiringModule } from './hiring/hiring.module';
+import { PitchGuestsModule } from './pitch-guests/pitch-guests.module';
 import { QrAction } from './entities/qr-action.entity';
 import { CreditRedemption } from './entities/credit-redemption.entity';
 import { EmailTemplate } from './entities/email-template.entity';
@@ -93,6 +94,7 @@ import { EmailSetting } from './entities/email-setting.entity';
     AccessModule,
     EventDayModule,
     HiringModule,
+    PitchGuestsModule,
   ],
   providers: [
     {
