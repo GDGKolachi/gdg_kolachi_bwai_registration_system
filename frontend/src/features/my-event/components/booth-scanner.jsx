@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { myEventApi, newScanId, scanMessage, stationCodeFrom } from '../my-event-api';
 
 const STYLE = {
@@ -16,6 +17,7 @@ export default function BoothScanner({ token, onRecorded, onClose }) {
   const [result, setResult] = useState(null);
   const camRef = useRef(null);
   const busyRef = useRef(false);
+  const navigate = useNavigate();
 
   const stop = useCallback(async () => {
     const cam = camRef.current;
@@ -42,8 +44,17 @@ export default function BoothScanner({ token, onRecorded, onClose }) {
             busyRef.current = true;
             await stop();
             setState('sending');
+            const code = stationCodeFrom(text);
+            // A form station is filled in, not just scanned: open its page.
+            // If the lookup fails, the scan below reports why.
+            const station = await myEventApi.station(code).catch(() => null);
+            if (cancelled) return;
+            if (station?.type === 'form') {
+              navigate(`/station/${encodeURIComponent(code)}`);
+              return;
+            }
             try {
-              const res = await myEventApi.scanStation(token, stationCodeFrom(text), newScanId());
+              const res = await myEventApi.scanStation(token, code, newScanId());
               setResult(res);
               if (res.result === 'accepted') onRecorded?.();
             } catch (err) {
@@ -59,7 +70,7 @@ export default function BoothScanner({ token, onRecorded, onClose }) {
       }
     })();
     return () => { cancelled = true; stop(); };
-  }, [token, stop, onRecorded]);
+  }, [token, stop, onRecorded, navigate]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 sm:items-center sm:p-4" role="presentation" onClick={onClose}>
