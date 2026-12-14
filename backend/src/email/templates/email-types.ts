@@ -520,6 +520,75 @@ const whatsappGroup: EmailDefinition<WhatsappData> = {
   }),
 };
 
+export interface PostEventData {
+  name: string;
+  event: { title: string; email_theme?: string | null };
+  /** Feedback form link: the main button. */
+  feedbackUrl: string;
+  /** Optional second link, e.g. a community to join. */
+  communityUrl?: string | null;
+  communityLabel?: string | null;
+  communityText?: string | null;
+  customMessage?: string | null;
+}
+
+const postEvent: EmailDefinition<PostEventData> = {
+  name: 'After the event (feedback)',
+  description:
+    'Thank-you email sent from the registrations screen after an event: a feedback form button, an optional community link and an optional organizer note.',
+  label: 'Thank you',
+  accent: 'green',
+  header: 'hero',
+  mascots: true,
+  cta: 'required',
+  defaults: {
+    subject: 'Thank you for attending {{event_title}}',
+    heading: 'Thank you, {{first_name}}!',
+    intro:
+      'Thank you for being part of **{{event_title}}**. Tell us how it went: the feedback form takes about two minutes, and your answers shape what we do next.',
+    cta_label: 'Give feedback',
+  },
+  preheader: 'Two minutes of feedback on {{event_title}}.',
+  variables: {
+    name: COMMON_VARS.name,
+    first_name: COMMON_VARS.first_name,
+    event_title: COMMON_VARS.event_title,
+    feedback_link: 'Feedback form link',
+    community_link: 'Community link (empty when none is sent)',
+  },
+  vars: (d) => ({
+    ...eventVars(d.name, d.event),
+    feedback_link: d.feedbackUrl,
+    community_link: d.communityUrl || '',
+  }),
+  body(d, k, c) {
+    const label = d.communityLabel?.trim() || 'Join the community';
+    const community = d.communityUrl
+      ? k.panel({
+          tone: 'info',
+          center: true,
+          title: label,
+          html: `${d.communityText?.trim() ? k.p(escapeHtml(d.communityText.trim())) : ''}
+            ${k.button(label, d.communityUrl, { variant: 'secondary' })}`,
+        })
+      : '';
+    return `${k.heading(c.heading)}${k.copy(c.intro)}${organizerNote(k, d.customMessage)}
+      ${c.cta ? k.button(c.cta, d.feedbackUrl) : ''}
+      ${k.fallbackLink(d.feedbackUrl, 'If the button does not work, open this link:')}
+      ${community}`;
+  },
+  sample: () => ({
+    name: 'Ayesha Khan',
+    event: SAMPLE_IN_PERSON,
+    feedbackUrl: 'https://forms.example.com/devfest-feedback',
+    communityUrl: 'https://community.example.com/join',
+    communityLabel: 'Join the GTM Community',
+    communityText:
+      'Keep the conversation going with other builders working on go-to-market.',
+    customMessage: null,
+  }),
+};
+
 export interface NoticeData {
   name: string;
   event: { title: string; email_theme?: string | null };
@@ -1014,6 +1083,7 @@ export const EMAIL_DEFINITIONS = {
   reminder,
   meeting_reminder: meetingReminder,
   whatsapp_group: whatsappGroup,
+  post_event: postEvent,
   rejection,
   acknowledgement_expired: acknowledgementExpired,
   team_payment_request: teamPaymentRequest,

@@ -57,6 +57,10 @@ export const adminRegistrationApi = {
   // can be brought back with restore().
   softDelete: (id) => api.delete(`/admin/registrations/${id}`).then((res) => res.data),
   restore: (id) => api.post(`/admin/registrations/${id}/restore`).then((res) => res.data),
+  // After-event email (feedback form + community link) for one event. Pass
+  // dry_run to count recipients, or test_email to send a single copy.
+  sendPostEventEmail: (eventId, body) =>
+    api.post(`/admin/events/${eventId}/post-event-email`, body).then((res) => res.data),
   // Just the WhatsApp group invite — no pass, no schedule.
   sendWhatsappGroup: (ids, groupUrl, message) =>
     api

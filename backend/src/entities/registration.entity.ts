@@ -32,6 +32,10 @@ export class Registration {
   @Column({ type: 'timestamp', nullable: true })
   checked_in_at: Date | null;
 
+  /** When the post-event email (feedback + community link) last went out. */
+  @Column({ type: 'timestamptz', nullable: true })
+  post_event_email_sent_at: Date | null;
+
   @Column({ nullable: true })
   qr_code_data: string;
 
