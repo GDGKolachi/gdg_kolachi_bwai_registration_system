@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAdminEvents, useLockAcknowledgements, useUnlockAcknowledgements } from '../../event-management/admin-event-repository';
 import { useAdminRegistrations, useUpdateRegistrationStatus, useBulkUpdateStatus, useEventAmbassadors, useSendReminder, useSendRejection, useSendAcknowledgementExpired, useSendWhatsappGroup, useImportCsvStatus, useDeleteRegistration, useRestoreRegistration } from '../admin-registration-repository';
+import PostEventEmailModal from '../components/post-event-email-modal';
 import { adminRegistrationApi } from '../admin-registration-api';
 import { useCurrentUser } from '../../auth/use-current-user';
 import RegistrationDetailDrawer from '../components/registration-detail-drawer';
@@ -100,6 +101,8 @@ const VIEW_PREF_KEY    = 'gdg.admin.registrations.view-mode.v1';
 // The group link is retyped for every send otherwise, and it is long enough
 // that retyping it is how the wrong one gets sent. Keyed per event.
 const WHATSAPP_PREF_KEY = 'gdg.admin.registrations.whatsapp-link.v1';
+// Stable empty list so the after-event modal does not recount on every render.
+const NO_IDS = [];
 
 function readPref(key, fallback) {
   try {
@@ -542,6 +545,8 @@ export default function RegistrationsViewer() {
   const [rejectionMessage, setRejectionMessage] = useState('');
 
   // WhatsApp group modal — the link, and nothing else in the email.
+  const [postEventOpen, setPostEventOpen] = useState(false);
+  const postEventIds = useMemo(() => (selectedIds.size ? [...selectedIds] : NO_IDS), [selectedIds]);
   const sendWhatsappMutation = useSendWhatsappGroup();
   const [whatsappOpen, setWhatsappOpen] = useState(false);
   const [whatsappLink, setWhatsappLink] = useState('');
@@ -1216,6 +1221,11 @@ export default function RegistrationsViewer() {
                 Export CSV
               </button>
             )}
+            {can('communications.send') && (
+              <button type="button" className="ui-btn-secondary w-full shrink-0 sm:w-auto" onClick={() => setPostEventOpen(true)}>
+                After-event email
+              </button>
+            )}
             <button
               type="button"
               className="ui-btn-secondary w-full shrink-0 sm:w-auto"
@@ -1732,6 +1742,15 @@ export default function RegistrationsViewer() {
             </div>
           </div>
         </div>
+      )}
+
+      {postEventOpen && selectedEvent && (
+        <PostEventEmailModal
+          eventId={selectedEvent}
+          eventTitle={currentEvent?.title || 'this event'}
+          selectedIds={postEventIds}
+          onClose={() => setPostEventOpen(false)}
+        />
       )}
 
       {/* WhatsApp group modal — the link is the whole email */}

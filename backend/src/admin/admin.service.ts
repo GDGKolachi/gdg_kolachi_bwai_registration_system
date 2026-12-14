@@ -591,6 +591,124 @@ export class AdminService {
    * confirmed, the same rule the reminder uses. The group is for participants,
    * so a rejected applicant receiving the invite is a leak, not a courtesy.
    */
+  /**
+   * Post-event email (feedback form + optional community link) for one event.
+   *
+   * Audience: everyone who checked in (default), or the selected
+   * registrations. People who already received it are skipped unless
+   * `resend` is set, so the send can be repeated after a partial failure.
+   * `dryRun` only counts; `testEmail` sends a single copy to that address
+   * and marks nobody.
+   */
+  async sendPostEventEmail(
+    eventId: string,
+    opts: {
+      feedbackUrl?: string;
+      communityUrl?: string;
+      communityLabel?: string;
+      communityText?: string;
+      message?: string;
+      audience?: string;
+      ids?: string[];
+      resend?: boolean;
+      dryRun?: boolean;
+      testEmail?: string;
+    },
+  ) {
+    const event = await this.eventRepo.findOne({ where: { id: eventId } });
+    if (!event) throw new NotFoundException('Event not found');
+
+    const httpsUrl = (value: string | undefined, what: string, required: boolean) => {
+      const raw = (value || '').trim();
+      if (!raw) {
+        if (required) throw new BadRequestException(`${what} is required.`);
+        return null;
+      }
+      let parsed: URL;
+      try {
+        parsed = new URL(raw);
+      } catch {
+        throw new BadRequestException(`${what} is not a valid link. Paste the full URL, starting with https://`);
+      }
+      if (parsed.protocol !== 'https:') {
+        throw new BadRequestException(`${what} must start with https://`);
+      }
+      return parsed.toString();
+    };
+    const feedbackUrl = httpsUrl(opts.feedbackUrl, 'The feedback form link', !opts.dryRun)!;
+    const communityUrl = httpsUrl(opts.communityUrl, 'The community link', false);
+    const links = {
+      feedbackUrl,
+      communityUrl,
+      communityLabel: (opts.communityLabel || '').trim().slice(0, 80) || null,
+      communityText: (opts.communityText || '').trim().slice(0, 300) || null,
+    };
+    const message = (opts.message || '').trim().slice(0, 1000);
+    const eventForEmail = { title: event.title, email_theme: event.email_theme };
+
+    const testEmail = (opts.testEmail || '').trim();
+    if (testEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testEmail)) {
+        throw new BadRequestException('The test address is not a valid email.');
+      }
+      const result = await this.emailService.sendPostEventBatch(
+        [{ email: testEmail, name: 'Test Attendee', registrationId: 'test' }],
+        eventForEmail,
+        links,
+        message,
+      );
+      return { test: true, sent: result.sentIds.length, failed: result.failed };
+    }
+
+    const selected = opts.audience === 'selected';
+    if (selected && (!Array.isArray(opts.ids) || opts.ids.length === 0)) {
+      throw new BadRequestException('Select at least one registration, or send to everyone who checked in.');
+    }
+    const qb = this.registrationRepo
+      .createQueryBuilder('r')
+      .innerJoinAndSelect('r.attendee', 'a')
+      .where('r.event_id = :eventId', { eventId })
+      .andWhere('r.deleted_at IS NULL');
+    if (selected) {
+      qb.andWhere('r.id IN (:...ids)', { ids: opts.ids }).andWhere(
+        "r.status IN ('shortlisted', 'confirmed', 'attended')",
+      );
+    } else {
+      qb.andWhere("(r.checked_in = true OR r.status = 'attended')");
+    }
+    const matching = await qb.getMany();
+    const alreadySent = matching.filter((r) => r.post_event_email_sent_at).length;
+    const targets = opts.resend ? matching : matching.filter((r) => !r.post_event_email_sent_at);
+
+    if (opts.dryRun) {
+      return {
+        dry_run: true,
+        matching: matching.length,
+        already_sent: alreadySent,
+        recipients: targets.length,
+      };
+    }
+    if (targets.length === 0) {
+      return { sent: 0, failed: 0, already_sent: alreadySent };
+    }
+
+    const result = await this.emailService.sendPostEventBatch(
+      targets.map((r) => ({ email: r.attendee.email, name: r.attendee.name, registrationId: r.id })),
+      eventForEmail,
+      links,
+      message,
+    );
+    if (result.sentIds.length) {
+      await this.registrationRepo
+        .createQueryBuilder()
+        .update(Registration)
+        .set({ post_event_email_sent_at: () => 'now()' })
+        .whereInIds(result.sentIds)
+        .execute();
+    }
+    return { sent: result.sentIds.length, failed: result.failed, already_sent: alreadySent };
+  }
+
   async sendWhatsappGroup(
     registrationIds: string[],
     opts: { groupUrl: string; message?: string },

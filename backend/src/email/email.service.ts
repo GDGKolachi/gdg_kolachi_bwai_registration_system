@@ -326,6 +326,76 @@ export class EmailService {
     return { sent, failed };
   }
 
+  /**
+   * The after-event email: feedback form button plus an optional community
+   * link. No attachments, so it goes through Resend's batch API (100 per
+   * call) and a whole event's attendees take a few calls. Returns the
+   * registration ids that were accepted, so the caller can mark them sent.
+   */
+  async sendPostEventBatch(
+    recipients: Array<Recipient & { registrationId: string }>,
+    event: { title: string; email_theme?: string | null },
+    links: {
+      feedbackUrl: string;
+      communityUrl?: string | null;
+      communityLabel?: string | null;
+      communityText?: string | null;
+    },
+    customMessage = '',
+  ) {
+    if (!this.resend) {
+      this.logger.warn('Resend not configured, skipping post-event batch');
+      return { sentIds: [] as string[], failed: recipients.length };
+    }
+    const batchSize = 100;
+    const sentIds: string[] = [];
+    let failed = 0;
+    for (let i = 0; i < recipients.length; i += batchSize) {
+      const chunk = recipients.slice(i, i + batchSize);
+      const messages = await Promise.all(
+        chunk.map(async (r) => {
+          const rendered = await this.templates.render(
+            'post_event',
+            { name: r.name, event, ...links, customMessage },
+            event,
+          );
+          return {
+            from: this.from,
+            to: [r.email],
+            subject: rendered.subject,
+            html: rendered.html,
+            text: rendered.text,
+          };
+        }),
+      );
+      try {
+        const { error } = await this.resend.batch.send(messages);
+        if (error) {
+          failed += chunk.length;
+          this.logger.error(
+            `Post-event batch failed for ${i}–${i + chunk.length}`,
+            error,
+          );
+        } else {
+          sentIds.push(...chunk.map((r) => r.registrationId));
+          this.logger.log(
+            `Post-event batch sent ${chunk.length} emails for "${event.title}"`,
+          );
+        }
+      } catch (err) {
+        failed += chunk.length;
+        this.logger.error(
+          `Post-event batch exception for ${i}–${i + chunk.length}`,
+          err,
+        );
+      }
+      // Stay under Resend's default 2 requests/second.
+      if (i + batchSize < recipients.length)
+        await new Promise((r) => setTimeout(r, 600));
+    }
+    return { sentIds, failed };
+  }
+
   async sendRejectionEmail(
     email: string,
     name: string,

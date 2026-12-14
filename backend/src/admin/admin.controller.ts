@@ -245,6 +245,41 @@ export class AdminController {
     return this.adminService.sendReminder(ids, message);
   }
 
+  // After-event email for one event: feedback form + optional community link.
+  // Goes to everyone who checked in, or to the selected registrations; with
+  // dry_run it only counts, with test_email it sends one copy to that address.
+  @Can('communications.send')
+  @Post('events/:id/post-event-email')
+  sendPostEventEmail(
+    @Param('id') id: string,
+    @Body()
+    body: {
+      feedback_url?: string;
+      community_url?: string;
+      community_label?: string;
+      community_text?: string;
+      message?: string;
+      audience?: string;
+      ids?: string[];
+      resend?: boolean;
+      dry_run?: boolean;
+      test_email?: string;
+    },
+  ) {
+    return this.adminService.sendPostEventEmail(id, {
+      feedbackUrl: body.feedback_url,
+      communityUrl: body.community_url,
+      communityLabel: body.community_label,
+      communityText: body.community_text,
+      message: body.message,
+      audience: body.audience,
+      ids: body.ids,
+      resend: body.resend === true,
+      dryRun: body.dry_run === true,
+      testEmail: body.test_email,
+    });
+  }
+
   // Sends only the WhatsApp group invite. The link is validated before any
   // email goes out — a blast is the wrong place to find out it was wrong.
   @Can('communications.send')
